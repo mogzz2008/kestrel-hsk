@@ -2,14 +2,15 @@ import { createPublicClient, createWalletClient, custom, http, type Address, typ
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { hskMainnet, hskTestnet, MAINNET, TESTNET, type Deployment } from "./core/chains";
 
-export const pubTest = createPublicClient({ chain: hskTestnet, transport: http(undefined, { batch: true }) }) as PublicClient;
-export const pubMain = createPublicClient({ chain: hskMainnet, transport: http(undefined, { batch: true }) }) as PublicClient;
+export const pubTest = createPublicClient({ chain: hskTestnet, transport: http(undefined, { batch: { batchSize: 40, wait: 16 }, retryCount: 4, retryDelay: 400 }) }) as PublicClient;
+export const pubMain = createPublicClient({ chain: hskMainnet, transport: http(undefined, { batch: { batchSize: 40, wait: 16 }, retryCount: 4, retryDelay: 400 }) }) as PublicClient;
 export const pubFor = (d: Deployment) => (d.chain.id === 177 ? pubMain : pubTest);
 
 /** Mainnet deployment can be completed from the Deploy page; it is saved locally and in the URL. */
 export function mainnetDeployment(): Deployment {
   const f = localStorage.getItem("kestrel.mainnet.factory") as Address | null;
-  return { ...MAINNET, kestrelFactory: (f ?? MAINNET.kestrelFactory) as Address | undefined };
+  const fb = localStorage.getItem("kestrel.mainnet.fromBlock");
+  return { ...MAINNET, kestrelFactory: (f ?? MAINNET.kestrelFactory) as Address | undefined, fromBlock: MAINNET.fromBlock ?? (f && fb ? BigInt(fb) : undefined) };
 }
 export const deploymentFor = (chainId: number) => (chainId === 177 ? mainnetDeployment() : TESTNET);
 

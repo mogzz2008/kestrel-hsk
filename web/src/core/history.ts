@@ -16,14 +16,32 @@ export interface VaultEvent {
   vault: Address;
 }
 
-const CHUNK = 90_000n;
+// HSK Chain public RPCs cap eth_getLogs at 5,000 blocks per call (it was 100k earlier in the event), and the error
+// reply has no CORS header, so a browser only sees "failed to fetch". Stay under the cap, run a few chunks at a time,
+// and halve a chunk if the node still refuses it.
+const CHUNK = 4_900n;
+const PARALLEL = 6;
+const FALLBACK_WINDOW = 200_000n; // no known deploy block (e.g. a fresh mainnet factory): scan the recent window only
+
+async function logsRange(client: PublicClient, address: Address | Address[], fromBlock: bigint, toBlock: bigint): Promise<any[]> {
+  try { return await client.getLogs({ address, fromBlock, toBlock }); } catch (e) {
+    if (toBlock - fromBlock < 200n) throw e;
+    const mid = (fromBlock + toBlock) / 2n;
+    return [...(await logsRange(client, address, fromBlock, mid)), ...(await logsRange(client, address, mid + 1n, toBlock))];
+  }
+}
 
 async function chunkedLogs(client: PublicClient, address: Address | Address[], from: bigint) {
   const latest = await client.getBlockNumber();
+  const start = from > 0n ? from : latest > FALLBACK_WINDOW ? latest - FALLBACK_WINDOW : 0n;
   const ranges: [bigint, bigint][] = [];
-  for (let a = from; a <= latest; a += CHUNK + 1n) ranges.push([a, a + CHUNK > latest ? latest : a + CHUNK]);
-  const parts = await Promise.all(ranges.map(([fromBlock, toBlock]) => client.getLogs({ address, fromBlock, toBlock })));
-  return parts.flat();
+  for (let a = start; a <= latest; a += CHUNK + 1n) ranges.push([a, a + CHUNK > latest ? latest : a + CHUNK]);
+  const out: any[] = [];
+  for (let i = 0; i < ranges.length; i += PARALLEL) {
+    const parts = await Promise.all(ranges.slice(i, i + PARALLEL).map(([f, t]) => logsRange(client, address, f, t)));
+    out.push(...parts.flat());
+  }
+  return out;
 }
 
 export async function vaultHistory(client: PublicClient, d: Deployment, vaults: Address[]): Promise<VaultEvent[]> {

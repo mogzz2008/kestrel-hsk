@@ -69,7 +69,7 @@ export function renderDeploy(root: HTMLElement, q: URLSearchParams) {
     const rc = await pub.waitForTransactionReceipt({ hash: h });
     if (rc.status !== "success" || !rc.contractAddress) throw new Error("Deploy reverted on-chain. Check you have enough HSK for gas and try again.");
     const addr = rc.contractAddress as Address;
-    if (chainId === 177) localStorage.setItem("kestrel.mainnet.factory", addr);
+    if (chainId === 177) { localStorage.setItem("kestrel.mainnet.factory", addr); localStorage.setItem("kestrel.mainnet.fromBlock", String(rc.blockNumber)); }
     $("#dinfo", root).innerHTML = `✓ KestrelFactory <a class="num" target="_blank" href="${explorerAddr(d, addr)}">${addr}</a> (block ${rc.blockNumber})`;
     $("#d2", root).classList.add("done"); $("#d3", root).classList.add("active");
     toast("✓ factory deployed. Send this address to your teammate so it goes in the README and chains.ts.", 9000);
