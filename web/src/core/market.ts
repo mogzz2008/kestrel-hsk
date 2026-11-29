@@ -109,6 +109,18 @@ export async function findArb(client: PublicClient, d: Deployment, pools: PoolSt
 
 export interface Reference { price: number; source: string; at: number }
 
+/** APRO HSK/USD price feed on HSK Chain mainnet (an officially listed HSK Chain oracle; AggregatorV3 interface, 8 dp). */
+export const APRO_HSK_USD = "0x86CE42c1b714149Dc3A7b17169EF67b5F78A224b" as const;
+const aggregatorAbi = [{ type: "function", name: "latestRoundData", stateMutability: "view", inputs: [], outputs: [
+  { name: "roundId", type: "uint80" }, { name: "answer", type: "int256" }, { name: "startedAt", type: "uint256" }, { name: "updatedAt", type: "uint256" }, { name: "answeredInRound", type: "uint80" }] }] as const;
+export async function aproReference(pub: PublicClient): Promise<Reference | null> {
+  try {
+    const r = await pub.readContract({ address: APRO_HSK_USD, abi: aggregatorAbi, functionName: "latestRoundData" });
+    const price = Number(r[1]) / 1e8;
+    return price > 0 ? { price, source: "APRO HSK/USD", at: Number(r[3]) * 1000 } : null;
+  } catch { return null; }
+}
+
 /** Off-chain reference price for HSK (Gate.io spot, CORS-enabled). */
 export async function cexReference(): Promise<Reference | null> {
   try {

@@ -19,7 +19,8 @@ function shell() {
   app.innerHTML = `
     <nav class="nav">
       <a class="brand" href="#/terminal">${KESTREL_SVG}Kestrel<small>for HSKSwap</small></a>
-      <div class="tabs">
+      <button class="menu" id="menubtn" aria-label="Menu" aria-expanded="false"><span></span><span></span><span></span></button>
+      <div class="tabs" id="tabs">
         <a href="#/terminal" data-r="terminal">Terminal</a>
         <a href="#/launch" data-r="launch">Launch your agent</a>
         <a href="#/proof" data-r="proof">On-chain proof</a>
@@ -34,6 +35,10 @@ function shell() {
     <main id="page"></main>
     <div class="foot">Kestrel · built for the HSK Chain Horizon Hackathon (Seoul) · Track 1: AI Agent Trading · MIT licensed ·
       <a href="https://github.com/mogzz2008/kestrel-hsk" target="_blank">GitHub</a></div>`;
+  const mb = document.getElementById("menubtn")!, tabs = document.getElementById("tabs")!;
+  const setMenu = (open: boolean) => { tabs.classList.toggle("open", open); mb.setAttribute("aria-expanded", String(open)); };
+  mb.onclick = () => setMenu(!tabs.classList.contains("open"));
+  tabs.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("a")) setMenu(false); });
   onWallet(() => {
     const p = document.getElementById("walletpill");
     if (p) p.innerHTML = wallet.address ? `<span class="dot"></span>${short(wallet.address)} · chain ${wallet.chainId}` : "wallet: not connected";

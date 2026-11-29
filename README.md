@@ -9,11 +9,11 @@
 Atomic fee-tier arbitrage · DEX-vs-market spread trading · stop-loss & take-profit · a chat copilot ·
 all from a vault **you** own, with every risk limit enforced **on-chain** on HashKey Chain.
 
-**[Live app](https://mogzz2008.github.io/kestrel-hsk/)** · **[Demo video](https://github.com/mogzz2008/kestrel-hsk/releases/download/v1.0-demo/kestrel-demo.mp4)** · **[On-chain proof](https://mogzz2008.github.io/kestrel-hsk/#/proof)** · Track 1: AI Agent Trading · HSK Chain Horizon Hackathon (Seoul)
+**[Live app](https://mogzz2008.github.io/kestrel-hsk/)** · **[Demo video](https://github.com/mogzz2008/kestrel-hsk/releases/download/v1.0-demo/kestrel-demo.mp4)** · **[On-chain proof (mainnet)](https://mogzz2008.github.io/kestrel-hsk/#/proof)** · Track 1: AI Agent Trading · HSK Chain Horizon Hackathon (Seoul)
 
 </div>
 
-![Kestrel terminal, live on HSK testnet](docs/img/terminal-demo.png)
+![Kestrel terminal on HSK Chain mainnet: live vault, HSKSwap vs Gate.io vs APRO oracle, decision stream](docs/img/terminal-mainnet.png)
 
 ## The problem
 
@@ -24,7 +24,7 @@ If the server is compromised, the strategy has a bug, or an LLM gets prompt-inje
 
 | | |
 |---|---|
-| **Watches the market** | Every tick it reads all HSKSwap fee tiers (`slot0`, liquidity), quotes full loops through **QuoterV2**, values the vault at the pool **TWAP**, and pulls an off-chain reference (Gate.io HSK/USDT mid on mainnet). |
+| **Watches the market** | Every tick it reads all HSKSwap fee tiers (`slot0`, liquidity), quotes full loops through **QuoterV2**, values the vault at the pool **TWAP**, and pulls a reference price: Gate.io HSK/USDT mid, cross-checked against the on-chain **APRO HSK/USD oracle** (`0x86CE…224b`) on mainnet. A spread trade is refused if the two disagree by more than 3%. |
 | **Atomic arbitrage** | When two fee tiers disagree, `KestrelVault.arbitrage()` buys on the cheap pool and sells on the rich one **in one transaction**, and reverts unless the vault ends with more USDT than it started with. It cannot lose USDT on an arb, by construction. |
 | **Spread trading** | When HSKSwap trades at a discount/premium to the reference beyond your threshold, it buys/sells, sized by signal strength, and exits on **take-profit**, **stop-loss** or convergence. |
 | **Risk is on-chain** | Max size per trade (% of NAV), max slippage vs TWAP, max HSK exposure, cooldown, trades/day, a daily-loss gate and a **drawdown circuit breaker** live in the vault. The agent key can only call `trade()` and `arbitrage()`; it can't withdraw, change the mandate or outlive its expiry. |
@@ -44,7 +44,26 @@ If the server is compromised, the strategy has a bug, or an LLM gets prompt-inje
 | Sustained profitability, strict risk controls, stop-loss | Revert-if-unprofitable arb; per-position SL/TP; on-chain size/slippage/exposure/daily-loss limits; drawdown breaker anyone can trip |
 | Conversational interface: positions, P&L, size, frequency, risk, assets | Copilot answers positions, P&L, limits and “why”, and changes size, frequency, risk profile, SL/TP and strategies |
 
-## Live on HSK Chain testnet (chain 133)
+## Live on HSK Chain mainnet (chain 177)
+
+Deployed 2026-11-29 (ET) by the owner's own MetaMask on a phone, through the app's **[Deploy page](https://mogzz2008.github.io/kestrel-hsk/#/deploy)** (the owner signs; no key touches a server). Both contracts are **source-verified, exact match**, on Sourcify and Blockscout.
+
+| What | Address / tx |
+|---|---|
+| `KestrelFactory` (CREATE2 via `0x4e59…956C`, salt `keccak256("kestrel.factory.v1")`) | [`0x0e5c3b45E5B230f26C7096109FCC925773e1035e`](https://hashkey.blockscout.com/address/0x0e5c3b45E5B230f26C7096109FCC925773e1035e) · ✅ [Blockscout verified](https://hsk.blockscout.com/address/0x0e5c3b45E5B230f26C7096109FCC925773e1035e?tab=contract) · ✅ [Sourcify exact match](https://repo.sourcify.dev/177/0x0e5c3b45E5B230f26C7096109FCC925773e1035e) · deploy tx [`0xd15719a6…`](https://hashkey.blockscout.com/tx/0xd15719a6474b6c356c331115237c9283bdead95e46c2fb4a12ec38335adb5ff3) (block 30793812, 1:45 AM ET) |
+| `KestrelVault` | [`0xee98e0e77C9B43df65261a8F4809cdAbD478cF40`](https://hashkey.blockscout.com/address/0xee98e0e77C9B43df65261a8F4809cdAbD478cF40) · ✅ [Blockscout verified](https://hsk.blockscout.com/address/0xee98e0e77C9B43df65261a8F4809cdAbD478cF40?tab=contract) · ✅ [Sourcify exact match](https://repo.sourcify.dev/177/0xee98e0e77C9B43df65261a8F4809cdAbD478cF40) · createVault tx [`0xc25c4b5b…`](https://hashkey.blockscout.com/tx/0xc25c4b5b46c557fedbc9dd53f85b10b22c2388de4b6030a6f323a72f7ec9f444) (1:47 AM ET) |
+| Deposit: 20 HSK, wrapped to WHSK (≈1.60 USDT at ~0.080 USDT/HSK) | [`0xcfb71b25…`](https://hashkey.blockscout.com/tx/0xcfb71b25b5b27f7ff942069052b556d9c60b2c5cd69543404093753c1d7797b1) (1:49 AM ET) |
+| Trade 1: rebalance SELL 2.91 WHSK, signed by the in-browser session key `0xA33a…1BB9` | [`0x80475a1e…`](https://hashkey.blockscout.com/tx/0x80475a1e18bda9327316c69a01fbfcff7fc218f15c36ac5aaeeb84e6f7a92601) (block 30793987, 1:51 AM ET) |
+| Trades 2–3: rebalance SELLs, signed by the headless agent key `0xF600…32DC` after the owner rotated the agent | [`0x6008d465…`](https://hashkey.blockscout.com/tx/0x6008d4652e471166cd8680d0b794d49a9876d94cbca057e47fcde65fe4ca4e51) · [`0xaf1d4e72…`](https://hashkey.blockscout.com/tx/0xaf1d4e72a32f72f067d2c0495192baba1dcd7b7df2e4bec5cd4e7879baa5d19d) (2:41–2:42 AM ET) |
+
+**Mainnet, stated plainly:** a small real-money vault (NAV ≈ **1.60 USDT**). **3 autonomous trades, all rebalances** that moved the HSK-only deposit toward a 30% cash buffer, and **0 spread trades**: the HSKSwap-vs-Gate.io spread has stayed within ±10–30 bps, below the ~60 bps round trip through the 0.3% pool, so the agent holds (every HOLD is logged with its checks). There is **one HSKSwap WHSK/USDT pool** on mainnet, so fee-tier arbitrage cannot fire there; it runs on testnet below.
+Watch it: [mainnet Terminal](https://mogzz2008.github.io/kestrel-hsk/#/terminal) · [mainnet On-chain proof](https://mogzz2008.github.io/kestrel-hsk/#/proof).
+
+What the [demo video](https://github.com/mogzz2008/kestrel-hsk/releases/download/v1.0-demo/kestrel-demo.mp4) shows where: the terminal and launch walkthrough run on the **testnet sandbox** (the demo vault at ≈114 USDT, a 0.01 HSK test deposit); the mainnet clip near the end opens trade 1 above on Blockscout (block 30793987, sent by session key `0xA33a…1BB9`).
+
+Source: the deployed bytecode was built from git tag [`mainnet-v1`](https://github.com/mogzz2008/kestrel-hsk/tree/mainnet-v1). Later commits only add `forge-lint` annotations (comments) and a remapping; the executable bytecode is byte-identical and only the metadata hash differs.
+
+## Testnet sandbox (chain 133): where the arbitrage runs
 
 | | |
 |---|---|
@@ -55,28 +74,10 @@ If the server is compromised, the strategy has a bug, or an LLM gets prompt-inje
 | First atomic arbitrage (+0.304 USDT) | [`0x722ebd02…`](https://testnet-explorer.hskchain.net/tx/0x722ebd024e8d825559bacbe1e6e2e2e27870f0bf0e9aa83c058d32d287d8bd2a) |
 | A vault created end to end from the web app (E2E run) | [`0x795B3e11…026c`](https://testnet-explorer.hskchain.net/address/0x795B3e11AAd0D4ef7Db632fD8B5394381CCE026c) |
 
-The full history (every trade, arbitrage, deposit and mandate change across all vaults) is on the app's **[On-chain proof](https://mogzz2008.github.io/kestrel-hsk/#/proof)** page, read straight from chain logs.
+The full history (every trade, arbitrage, deposit and mandate change across all vaults) is on the app's **[On-chain proof, testnet view](https://mogzz2008.github.io/kestrel-hsk/#/proof?chain=133)**, read straight from chain logs ([sandbox terminal](https://mogzz2008.github.io/kestrel-hsk/#/terminal?chain=133)).
 
 HSKSwap contracts used: testnet SwapRouter02 `0xa6914E66…4237`, V3 factory `0x2dC2c21D…f3A0`, QuoterV2 `0x73820d9e…a1cC`, USDT `0x98B6173A…aA4F`, WHSK `0xCA8aAceE…ebF6`.
 Mainnet (177): SwapRouter02 `0x2c16f75b…D8F3`, V3 factory `0x972cA9D1…c742`, QuoterV2 `0x603f7046…bFDD`, USDT `0xF1B50eD6…9029` (6 dp), WHSK `0xB210D212…1Cf1`, WHSK/USDT 0.3% pool `0x4ff51576…05dC`.
-
-## Mainnet (chain 177)
-
-The contracts are mainnet-ready and **fork-tested against the real mainnet HSKSwap pool** (6-decimal USDT valuation, a guarded sell through the real router).
-The organizers ask selected teams to deploy on mainnet; the web app's **[Deploy page](https://mogzz2008.github.io/kestrel-hsk/#/deploy)** does it in one MetaMask transaction (the owner signs; no key ever touches a server), then **Launch → chain 177** creates the vault.
-Measured gas: factory ≈ 3.85M, vault ≈ 2.95M. At HSK Chain's ~500 gwei that is about **1.9 + 1.5 HSK**.
-
-<!-- MAINNET_ADDRESSES -->
-**Live on HSK Chain mainnet (deployed 2026-11-29 from the owner's MetaMask on a phone):**
-
-| What | Address / tx |
-|---|---|
-| KestrelFactory (CREATE2, salt `keccak256("kestrel.factory.v1")`) | [`0x0e5c3b45E5B230f26C7096109FCC925773e1035e`](https://hashkey.blockscout.com/address/0x0e5c3b45E5B230f26C7096109FCC925773e1035e) · deploy tx [`0xd15719a6…`](https://hashkey.blockscout.com/tx/0xd15719a6474b6c356c331115237c9283bdead95e46c2fb4a12ec38335adb5ff3) (block 30793812) |
-| Vault | [`0xee98e0e77C9B43df65261a8F4809cdAbD478cF40`](https://hashkey.blockscout.com/address/0xee98e0e77C9B43df65261a8F4809cdAbD478cF40) · createVault tx [`0xc25c4b5b…`](https://hashkey.blockscout.com/tx/0xc25c4b5b46c557fedbc9dd53f85b10b22c2388de4b6030a6f323a72f7ec9f444) |
-| Deposit (20 HSK, wrapped to WHSK) | [`0xcfb71b25…`](https://hashkey.blockscout.com/tx/0xcfb71b25b5b27f7ff942069052b556d9c60b2c5cd69543404093753c1d7797b1) |
-| First autonomous mainnet trade (agent session key `0xA33a3B…`, rebalance SELL 2.91 HSK on the 0.3% WHSK/USDT pool) | [`0x80475a1e…`](https://hashkey.blockscout.com/tx/0x80475a1e18bda9327316c69a01fbfcff7fc218f15c36ac5aaeeb84e6f7a92601) |
-
-Watch it live: [Terminal on mainnet](https://mogzz2008.github.io/kestrel-hsk/#/terminal?chain=177&vault=0xee98e0e77C9B43df65261a8F4809cdAbD478cF40).
 
 ## How it works
 
@@ -115,7 +116,8 @@ contracts/  forge test --mc Fork               6 passed against live HSKSwap
             · testnet: real pools valuation + trade, real atomic arbitrage, breaker not tripped when healthy
             · testnet crash drill: a whale dumps WHSK, TWAP NAV breaks the 3% floor, a random keeper trips + unwinds
             · mainnet: 6-dp USDT valuation of 200 HSK, guarded sell through the real router
-web/        npm test (vitest)                  27 passed: strategy, copilot parsing & clamping, LLM patch guard rails, price math
+web/        npm test (vitest)                  34 passed: strategy, APRO oracle cross-check, copilot parsing & clamping, LLM patch guard rails, wallet tx building, price math
+contracts/  forge lint src                     0 warnings (each intentional pattern annotated with its reason)
 e2e/        launch_flow.py + live_terminal.py  real MetaMask-style flow on testnet: connect → create vault → deposit
                                                → in-browser agent rebalances and runs 6 atomic arbs (+1.44 USDT)
 ```
@@ -139,7 +141,7 @@ Deploy a factory yourself: `forge script script/Deploy.s.sol --rpc-url hsk_testn
 
 ## Honest limitations
 
-- **Testnet profits are not a mainnet edge.** HSK testnet's two WHSK/USDT pools sit ~43% apart (≈78 vs ≈54 USDT per WHSK) and nobody rebalances them, so the arbitrage is real on-chain but the size of the profit is a testnet artifact. On mainnet there is one WHSK/USDT pool today, so the engine runs the DEX-vs-CEX spread strategy there (the Terminal shows that live mainnet signal), and arbitrage fires only when a second tier or route appears.
+- **Testnet profits are not a mainnet edge.** HSK testnet's two WHSK/USDT pools sit ~43% apart (≈78 vs ≈54 USDT per WHSK) and nobody rebalances them, so the arbitrage is real on-chain but the size of the profit is a testnet artifact. On mainnet there is one HSKSwap WHSK/USDT pool today, so the engine runs the DEX-vs-CEX spread strategy there (cross-checked against APRO). It has made 0 spread trades so far because the spread has stayed under the round-trip pool fee; arbitrage fires only when a second tier or route appears.
 - Spread trading against a CEX reference is **not risk-free arbitrage**: Kestrel doesn't hedge on the CEX. The stop-loss, exposure cap and breaker exist for that reason.
 - The default copilot is a deterministic parser so it works offline with no API key. The optional LLM mode (`/llm …`, key kept in your browser's localStorage) can only propose a whitelisted settings patch (`core/llm.ts` `sanitizePatch` + `clampSettings`); there is no LLM in the trading path by design, and the on-chain mandate caps everything regardless.
 - The in-browser session key lives in `localStorage`. It can only trade inside the mandate until it expires, but treat it like a hot key: fund it with gas only.
@@ -155,7 +157,7 @@ contracts/test/                    unit, fuzz, live-fork and crash-drill tests
 web/src/core/                      shared agent core: market reader, strategy, copilot, engine, history
 web/src/pages/                     Terminal, Launch, On-chain proof, How it works, Deploy
 agent/run.ts                       headless runner (same core)
-e2e/                               Playwright E2E with a testnet-only EIP-1193 test wallet
+e2e/                               Playwright E2E: testnet test wallet, plus a MetaMask mobile/extension permission simulator on an anvil fork of mainnet
 ```
 
 MIT © 2026 Mohammad Hoque (team Hoque, BMCC / CUNY)

@@ -4,7 +4,7 @@ import {
 } from "viem";
 import type { Deployment } from "./chains";
 import { vaultAbi } from "./generated";
-import { cexReference, findArb, readPools, toUnits, quote, type PoolState } from "./market";
+import { aproReference, cexReference, findArb, readPools, toUnits, quote, type PoolState } from "./market";
 import { applyFill, clampSettings, decide, DEFAULT_SETTINGS, ema, type Decision, type MarketView, type Position, type Settings, type VaultView } from "./strategy";
 
 export interface AgentState {
@@ -91,9 +91,12 @@ export class KestrelAgent {
     const s = this.state.settings;
     const primary = pools.find((p) => p.fee === this.dep.refFee) ?? pools[0];
     let refPrice = 0, refSource = "";
+    let oracle: MarketView["oracle"] = null;
     if (this.reference === "cex") {
-      const r = await cexReference();
+      const [r, apro] = await Promise.all([cexReference(), this.dep.chain.id === 177 ? aproReference(this.pub) : Promise.resolve(null)]);
+      if (apro) oracle = { price: apro.price, source: apro.source, ageSec: Math.max(0, Math.round((Date.now() - apro.at) / 1000)) };
       if (r) { refPrice = r.price; refSource = r.source; }
+      else if (apro) { refPrice = apro.price; refSource = apro.source; oracle = null; } // Gate.io down: the oracle becomes the reference
     } else {
       this.state.ema = ema(this.state.ema, primary.price, 0.05);
       refPrice = this.state.ema; refSource = "20-tick EMA of the pool";
@@ -108,7 +111,7 @@ export class KestrelAgent {
       }
     }
     const gasCostBase = (Number(gasPrice) * 450_000 / 1e18) * primary.price;
-    const market: MarketView = { now: Number(block.timestamp), pools: pools.map((p) => ({ fee: p.fee, price: p.price })), refPrice, refSource, arb, gasCostBase };
+    const market: MarketView = { now: Number(block.timestamp), pools: pools.map((p) => ({ fee: p.fee, price: p.price })), refPrice, refSource, arb, oracle, gasCostBase };
     return { vault: v, market, pools };
   }
 

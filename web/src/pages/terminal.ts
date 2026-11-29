@@ -4,7 +4,7 @@ import { gauge, lineChart, spark, type Mark, type Pt } from "../ui/charts";
 import { deploymentFor, pubFor, pubMain, sessionAccount, sessionWallet, mainnetDeployment, myVaultKey } from "../app";
 import { explorerAddr, explorerTx, TESTNET } from "../core/chains";
 import { KestrelAgent, type AgentState, type LogEvent, type TickResult } from "../core/engine";
-import { cexReference, readPools } from "../core/market";
+import { aproReference, cexReference, readPools } from "../core/market";
 import { interpret } from "../core/copilot";
 import { applyPatch, llmInterpret, loadLlm, saveLlm } from "../core/llm";
 import { blockTimes, vaultHistory, type VaultEvent } from "../core/history";
@@ -13,11 +13,11 @@ import type { Decision } from "../core/strategy";
 const TAG: Record<string, string> = { hold: "hold", buy: "buy", sell: "sell", arb: "arb", trip: "stop" };
 
 export function renderTerminal(root: HTMLElement, q: URLSearchParams) {
-  const chainId = Number(q.get("chain") ?? 133);
+  const chainId = Number(q.get("chain") ?? 177);
   const d = deploymentFor(chainId);
   const pub = pubFor(d);
   const vault = (q.get("vault") ?? localStorage.getItem(myVaultKey(chainId)) ?? d.demoVault ?? TESTNET.demoVault) as Address;
-  const isDemo = vault.toLowerCase() === (TESTNET.demoVault ?? "").toLowerCase();
+  const isDemo = vault.toLowerCase() === (d.demoVault ?? TESTNET.demoVault ?? "").toLowerCase();
   const session = sessionAccount(d.chain.id);
   let live = false; // decided after reading the vault's agent
 
@@ -28,6 +28,9 @@ export function renderTerminal(root: HTMLElement, q: URLSearchParams) {
       <p>Kestrel watches every HSKSwap fee tier and the off-chain market, takes <b>atomic arbitrage</b> that can only end in profit,
       trades spreads with stop-loss and take-profit, and does it all from a vault <b>you</b> own. Position size, slippage, exposure,
       daily loss and a drawdown circuit breaker are enforced <b>on-chain</b>, so neither a bug nor a jailbroken prompt can exceed them.</p>
+      <p class="netline">${chainId === 177
+        ? `<span class="tag buy">HSK MAINNET</span> live vault <a class="num" target="_blank" href="${explorerAddr(d, vault)}">${short(vault)}</a> · <a href="#/terminal?chain=133">testnet sandbox (arbitrage demo) →</a>`
+        : `<span class="tag info">TESTNET SANDBOX</span> <a href="#/terminal?chain=177">← back to the mainnet vault</a>`}</p>
       <div class="cta">
         <a class="btn" href="#/launch">Launch your own agent →</a>
         <a class="btn ghost" href="#/proof">See every trade on-chain</a>
@@ -50,9 +53,9 @@ export function renderTerminal(root: HTMLElement, q: URLSearchParams) {
         <div class="sig" id="arbsig"></div>
       </div>
       <div class="card"><h3>Mainnet signal · live data<span class="r"><span class="tag info">HSK Chain 177</span></span></h3>
-        <div class="sig" id="mainsig"><div><small>HSKSwap WHSK/USDT</small><b>…</b></div><div><small>Gate.io HSK/USDT</small><b>…</b></div></div>
+        <div class="sig" id="mainsig"><div><small>HSKSwap WHSK/USDT</small><b>…</b></div><div><small>Gate.io HSK/USDT</small><b>…</b></div><div><small>APRO HSK/USD</small><b>…</b></div></div>
         <div id="mainspark" style="margin-top:10px"></div>
-        <div class="note" style="margin-top:10px" id="mainnote">Real mainnet prices, read every 6 s. The same spread engine trades this pool once the vault is deployed on mainnet.</div>
+        <div class="note" style="margin-top:10px" id="mainnote">Real mainnet prices, read every 6 s: HSKSwap pool, Gate.io mid and the on-chain APRO HSK/USD oracle. The agent trades the spread only when it clears the entry threshold (80 bps on balanced, above the ~0.6% round-trip pool fee) and Gate.io agrees with APRO within 3%.</div>
       </div>
       <div class="card"><h3>On-chain mandate<span class="r" id="v-state"></span></h3><div class="bars" id="bars"></div></div>
     </div>
@@ -239,7 +242,7 @@ export function renderTerminal(root: HTMLElement, q: URLSearchParams) {
     $("#positions", root).innerHTML = `
       <div class="row" style="grid-template-columns:1fr auto"><div><div class="ttl">HSK</div><div class="m">${fx(v.assetBal, 5)} · avg ${pos.avgCost ? pos.avgCost.toPrecision(5) : "—"}</div></div>
         <div style="text-align:right"><div class="ttl">${fx(v.assetValue)} USDT</div><div class="m ${ret >= 0 ? "pnl-pos" : "pnl-neg"}">${sig(ret, 2)}% unrealized</div></div></div>
-      <div class="row" style="grid-template-columns:1fr auto;margin-top:8px"><div><div class="ttl">USDT</div><div class="m">cash for arbitrage</div></div><div class="ttl">${fx(v.baseBal)}</div></div>
+      <div class="row" style="grid-template-columns:1fr auto;margin-top:8px"><div><div class="ttl">USDT</div><div class="m">${chainId === 177 ? "cash to buy dips" : "cash for arbitrage"}</div></div><div class="ttl">${fx(v.baseBal)}</div></div>
       <div class="m" style="margin-top:10px;color:var(--muted);font-size:12px">SL ${agent.state.settings.stopLossPct}% · TP ${agent.state.settings.takeProfitPct}% · ${agent.state.settings.risk}</div>`;
     $("#vaultinfo", root).innerHTML = `
       Vault <a href="${explorerAddr(d, vault)}" target="_blank" class="num">${short(vault)}</a> ${isDemo ? '<span class="tag info">PUBLIC DEMO</span>' : ""}<br/>
@@ -266,7 +269,7 @@ export function renderTerminal(root: HTMLElement, q: URLSearchParams) {
     const trades = history.filter((h) => h.kind === "trade" || h.kind === "arb" || h.kind === "stop");
     const arbs = history.filter((h) => h.kind === "arb");
     tween($("#k-arb", root), arbs.reduce((a, h) => a + (h.pnlDelta ?? 0), 0), (x) => "+" + x.toFixed(4));
-    $("#k-arb-s", root).textContent = `${arbs.length} atomic loops, 0 can lose USDT`;
+    $("#k-arb-s", root).textContent = chainId === 177 && !arbs.length ? "needs a 2nd HSKSwap pool; mainnet has one (see testnet sandbox)" : `${arbs.length} atomic loops, 0 can lose USDT`;
     tween($("#k-trades", root), trades.length, (x) => String(Math.round(x)));
     const lastT = trades.length ? times.get(trades[trades.length - 1].block) : undefined;
     $("#k-trades-s", root).textContent = lastT ? `last ${ago(lastT)} · each with a decision hash` : "every one carries its decision hash";
@@ -303,21 +306,23 @@ export function renderTerminal(root: HTMLElement, q: URLSearchParams) {
     } catch (e) { console.warn(e); }
   }
 
+  let apro = 0;
   async function mainnet() {
     try {
       const md = mainnetDeployment();
-      const [pools, ref] = await Promise.all([readPools(pubMain, md), cexReference()]);
+      const [pools, ref, ap] = await Promise.all([readPools(pubMain, md), cexReference(), aproReference(pubMain)]);
+      apro = ap?.price ?? 0;
       const dex = pools[0].price; const cex = ref?.price ?? 0;
       mainSnap = { dex, cex };
       mainPts.push(dex); if (mainPts.length > 120) mainPts.shift();
       const spread = cex ? ((cex - dex) / cex) * 1e4 : 0;
-      $("#mainsig", root).innerHTML = `<div><small>HSKSwap WHSK/USDT (0.3%)</small><b>${dex.toPrecision(5)}</b></div><div><small>Gate.io HSK/USDT mid</small><b>${cex ? cex.toPrecision(5) : "—"}</b></div>
+      $("#mainsig", root).innerHTML = `<div><small>HSKSwap WHSK/USDT (0.3%)</small><b>${dex.toPrecision(5)}</b></div><div><small>Gate.io HSK/USDT mid</small><b>${cex ? cex.toPrecision(5) : "—"}</b></div><div><small>APRO HSK/USD oracle</small><b>${apro ? apro.toPrecision(4) : "—"}</b></div>
         <div><small>DEX vs CEX spread</small><b class="${spread >= 0 ? "up" : "down"}">${spread >= 0 ? "+" : ""}${spread.toFixed(0)} bps</b></div>
         <div><small>engine would</small><b>${Math.abs(spread) >= agent.state.settings.spreadEntryBps ? (spread > 0 ? '<span class="tag buy">BUY DEX</span>' : '<span class="tag sell">SELL DEX</span>') : '<span class="tag hold">HOLD</span>'}</b></div>`;
       $("#mainspark", root).innerHTML = spark(mainPts, "#ffb347", 290, 36);
       const tk = $("#ticker"); if (tk) {
         const items = `<span>HSK mainnet DEX <b>${dex.toPrecision(5)}</b></span><span>Gate.io <b>${cex ? cex.toPrecision(5) : "—"}</b></span><span>spread <b class="${spread >= 0 ? "up" : "down"}">${spread.toFixed(0)} bps</b></span>` +
-          (last ? `<span>testnet fee-tier gap <b>${((last.market.arb?.gapBps ?? 0) / 100).toFixed(2)}%</b></span><span>demo NAV <b>${last.vault.nav.toFixed(4)}</b></span>` : "") +
+          (last ? (chainId === 133 ? `<span>testnet fee-tier gap <b>${((last.market.arb?.gapBps ?? 0) / 100).toFixed(2)}%</b></span><span>sandbox NAV <b>${last.vault.nav.toFixed(4)}</b></span>` : `<span>mainnet vault NAV <b>${last.vault.nav.toFixed(4)} USDT</b></span>`) : "") + (apro ? `<span>APRO HSK/USD <b>${apro.toPrecision(4)}</b></span>` : "") +
           `<span>HSK Chain mainnet <b>177</b> · testnet <b>133</b></span><span>agent <b>${live ? "LIVE" : "WATCHING"}</b></span>`;
         tk.innerHTML = items + items + items + items;
       }

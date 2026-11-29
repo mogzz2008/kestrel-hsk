@@ -34,7 +34,7 @@ export function renderLaunch(root: HTMLElement, q: URLSearchParams) {
       <h1>Launch <em>your own</em> Kestrel agent</h1>
       <p>Five steps, all on ${d.label}. Your money sits in a vault only your wallet controls. The agent gets a <b>session key</b> that lives in this browser:
       it can trade inside your mandate and nothing else. No withdrawals, no mandate changes, and it expires.</p>
-      ${chainId === 133 ? `<p style="font-size:13px">Need test HSK? <a href="https://faucet.hsk.xyz" target="_blank">HSK testnet faucet ↗</a> · Mainnet: <a href="#/launch?chain=177">switch to HSK Chain mainnet</a> (needs the mainnet factory from <a href="#/deploy">Deploy</a>).</p>` : `<p style="font-size:13px">Mainnet. Real money: start small. <a href="#/launch?chain=133">Use testnet instead</a>.</p>`}
+      ${chainId === 133 ? `<p style="font-size:13px">Need test HSK? <a href="https://faucet.hsk.xyz" target="_blank">HSK testnet faucet ↗</a> · Mainnet: <a href="#/launch?chain=177">switch to HSK Chain mainnet</a>.</p>` : `<p style="font-size:13px">Mainnet. Real money: start small. <a href="#/launch?chain=133">Use testnet instead</a>.</p>`}
     </div></section>
     <div class="steps">
       <div class="step" id="s1"><div class="n">1</div><div class="card"><h4>Connect your wallet</h4><p>MetaMask or any browser wallet. We add ${d.chain.name} (chain ${d.chain.id}) for you.</p>

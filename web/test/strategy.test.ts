@@ -60,6 +60,24 @@ describe("decide", () => {
     const d = decide(S, vault({ baseBal: 0, assetBal: 1.25, assetValue: 100 }), market(), { qty: 1.25, avgCost: 80 }, 500);
     expect((d as any).tag).toBe("rebalance");
   });
+  it("rebalance memo only mentions arbitrage when there is a second pool", () => {
+    const v = vault({ baseBal: 0, assetBal: 1.25, assetValue: 100 });
+    const two = decide(S, v, market(), { qty: 1.25, avgCost: 80 }, 500);
+    const one = decide(S, v, market({ pools: [{ fee: 3000, price: 80 }] }), { qty: 1.25, avgCost: 80 }, 3000);
+    expect(two.reasons[0]).toMatch(/arbitrage/);
+    expect(one.reasons[0]).not.toMatch(/arbitrage/);
+  });
+  it("trades a spread only when the reference agrees with the APRO oracle", () => {
+    const one = { pools: [{ fee: 3000, price: 80 }], refPrice: 85, refSource: "Gate.io" };
+    const pos = { qty: 0.625, avgCost: 80 };
+    expect(decide(S, vault(), market(one), pos, 3000).kind).toBe("buy");
+    expect(decide(S, vault(), market({ ...one, oracle: { price: 84.6, source: "APRO HSK/USD", ageSec: 60 } }), pos, 3000).kind).toBe("buy");
+    const bad = decide(S, vault(), market({ ...one, oracle: { price: 80, source: "APRO HSK/USD", ageSec: 60 } }), pos, 3000);
+    expect(bad.kind).toBe("hold");
+    expect(bad.checks.find((c) => c.rule === "oracle agreement")?.pass).toBe(false);
+    // a stale oracle is ignored
+    expect(decide(S, vault(), market({ ...one, oracle: { price: 80, source: "APRO HSK/USD", ageSec: 7 * 3600 } }), pos, 3000).kind).toBe("buy");
+  });
   it("every decision lists its checks", () => {
     const d = decide(S, vault(), market(), { qty: 0, avgCost: 0 }, 500);
     expect(d.checks.length).toBeGreaterThan(3);

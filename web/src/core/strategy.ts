@@ -65,12 +65,18 @@ export interface VaultView {
   mandate: { maxTradeBps: number; maxAssetBps: number; cooldown: number; maxTradesPerDay: number; stopLossBps: number; maxSlippageBps: number };
 }
 
+/** APRO pushes HSK/USD on a heartbeat; older than this, the oracle is ignored. Max allowed reference-vs-oracle gap. */
+export const ORACLE_MAX_AGE_SEC = 6 * 3600;
+export const ORACLE_MAX_DEV_BPS = 300;
+
 export interface MarketView {
   now: number; // unix s
   pools: { fee: number; price: number }[];
   refPrice: number; // reference for the spread engine (CEX mid, or EMA on testnet)
   refSource: string;
   arb?: { buyFee: number; sellFee: number; baseIn: number; profit: number; profitBps: number; gapBps: number } | null;
+  /** Independent on-chain oracle (APRO HSK/USD on mainnet) used to sanity-check the reference. */
+  oracle?: { price: number; source: string; ageSec: number } | null;
   gasCostBase: number; // estimated gas of one tx, in base units
 }
 
@@ -150,12 +156,20 @@ export function decide(s: Settings, v: VaultView, m: MarketView, pos: Position, 
     const qty = Math.min(v.assetBal * 0.5, cap / px);
     add("cash buffer", false, `cash ${pct(v.baseBal / v.nav)} of NAV < 30%`);
     return { kind: "sell", fee: pool.fee, amountIn: qty, tag: "rebalance", score: 0.4, checks,
-      reasons: ["Cash is below 30% of NAV; sell some HSK so arbitrage has USDT to work with."] };
+      reasons: [m.pools.length > 1
+        ? "Cash is below 30% of NAV; sell some HSK so arbitrage has USDT to work with."
+        : "Cash is below 30% of NAV; sell some HSK so the vault holds both sides (USDT to buy dips, HSK to sell rallies)."] };
   }
 
   // 4. Spread / mean reversion vs the reference.
   if (s.spreadEnabled && m.refPrice > 0) {
     const dev = (m.refPrice - px) / m.refPrice; // + = DEX trades at a discount
+    // Cross-check the off-chain reference against an independent on-chain oracle; refuse to trade a spread if they disagree.
+    if (m.oracle && m.oracle.price > 0 && m.oracle.ageSec < ORACLE_MAX_AGE_SEC) {
+      const odev = Math.abs(m.refPrice - m.oracle.price) / m.oracle.price;
+      if (!add("oracle agreement", odev * 10_000 <= ORACLE_MAX_DEV_BPS, `${m.refSource} vs ${m.oracle.source} ${(odev * 10_000).toFixed(0)} bps`))
+        return hold(`${m.refSource} and ${m.oracle.source} disagree by ${(odev * 100).toFixed(2)}%; not trading the spread on a suspect reference.`);
+    }
     add("spread vs reference", Math.abs(dev) * 10_000 >= s.spreadEntryBps, `${(dev * 10_000).toFixed(0)} bps vs ${m.refSource}`);
     if (!add("cooldown", cooldownLeft <= 0, cooldownLeft > 0 ? `${cooldownLeft}s left` : "ready")) return hold("Cooling down between directional trades.");
     if (dev * 10_000 >= s.spreadEntryBps) {

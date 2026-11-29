@@ -174,3 +174,28 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .btn.busy, .btn.busy:disabled { opacity: 1; cursor: progress; background: linear-gradient(90deg, #ff7a1a, #ffb35c, #ff7a1a); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
 .btn .spin { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -2px; border: 2px solid rgba(26,13,2,.35); border-top-color: #1a0d02; border-radius: 50%; animation: spin .7s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
+
+/* ---------- phones / narrow screens ---------- */
+.menu { display: none; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; width: 40px; height: 36px; padding: 9px 10px; cursor: pointer; flex-direction: column; justify-content: space-between; }
+.menu span { display: block; height: 2px; border-radius: 2px; background: var(--text); }
+.kpis4 { grid-template-columns: repeat(4, 1fr); margin-bottom: 18px; }
+.netline { font-size: 13px; }
+@media (max-width: 860px) {
+  .nav { gap: 10px; padding: 10px 14px; flex-wrap: nowrap; }
+  .menu { display: flex; order: 3; flex: none; }
+  .tabs { display: none; position: absolute; top: 100%; left: 0; right: 0; margin: 0; flex-direction: column; gap: 2px; padding: 8px 12px 12px;
+    background: #070b16; border-bottom: 1px solid var(--line); box-shadow: 0 12px 30px rgba(0,0,0,.45); }
+  .tabs.open { display: flex; }
+  .tabs a { padding: 12px 14px; }
+  .brand small, #netpill { display: none; }
+  #walletpill { min-width: 0; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+  .kpis4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero h1 { font-size: 30px; }
+  main { padding: 16px 14px 48px; }
+  .sig { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .row { grid-template-columns: 64px minmax(0, 1fr) auto; }
+  .flow { grid-template-columns: 1fr; }
+  .sliders { grid-template-columns: 1fr; }
+  .code, .hash, .num { overflow-wrap: anywhere; word-break: break-word; }
+}
