@@ -94,30 +94,61 @@ async function permittedChains(eth: any): Promise<string[] | null> {
   } catch { return null; }
 }
 
+/** MetaMask mobile's in-app browser (its UA always carries "MetaMaskMobile"). */
+export const isMetaMaskMobile = () => typeof navigator !== "undefined" && /MetaMaskMobile/i.test(navigator.userAgent);
+
+/** Chains whose account permission we re-granted in this page load. */
+const granted = new Set<number>();
+
 /**
- * MetaMask mobile checks `from` against the accounts permitted *for the tx's chain*. If the site is sitting on
- * HashKey Chain (chain picked in MetaMask, so wallet_switchEthereumChain is a no-op) but HashKey was never added to
- * this site's permitted networks, that list is empty and every send fails with
- * "Invalid parameters: must provide an Ethereum address." Grant the chain explicitly.
+ * Root cause of "Invalid parameters: must provide an Ethereum address" (code -32602) on MetaMask mobile >= 8.18
+ * (MetaMask/metamask-mobile#40127): eth_sendTransaction checks `from` against the accounts permitted *for the tx's
+ * CAIP-2 scope* (eip155:177). When HashKey Chain reaches a site's permission through wallet_addEthereumChain /
+ * wallet_switchEthereumChain (requestPermittedChainsPermissionIncremental), MetaMask adds `eip155:177` with an EMPTY
+ * account list. The chain then *looks* permitted (wallet_getPermissions lists 0xb1, eth_requestAccounts still returns the
+ * account) but every send on it is rejected before any confirmation screen.
+ *
+ * The fix: wallet_requestPermissions with eth_accounts + HashKey Chain. On mobile that opens the normal connect sheet, and
+ * accepting it rebuilds the permission with setNonSCACaipAccountIdsInCaip25CaveatValue, which puts the chosen account on
+ * every permitted EVM chain, including 177.
  */
-export async function ensureChainPermission(d: Deployment, force = false): Promise<void> {
+export async function grantAccountOnChain(d: Deployment): Promise<void> {
   const eth = window.ethereum;
   const want = "0x" + d.chain.id.toString(16);
-  const has = async () => { const p = await permittedChains(eth); return p === null ? !force : p.includes(want); };
-  if (await has()) return;
   try {
     await eth.request({ method: "wallet_requestPermissions", params: [{ eth_accounts: {}, "endowment:permitted-chains": { caveats: [{ type: "restrictNetworkSwitching", value: [want] }] } }] });
-  } catch (e) { if (isUserReject(e)) throw new Error("You declined adding HashKey Chain to this site's networks in MetaMask. It's needed to send."); }
-  if (await has() && !force) return;
-  // Fallback: hop off the chain and back so MetaMask runs its "allow this network" approval.
-  const away = "0x1";
-  try { await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: away }] }); } catch { /* */ }
-  await switchTo(d);
-  const cur = String(await eth.request({ method: "eth_chainId" })).toLowerCase();
-  if (cur !== want) throw new Error(`MetaMask is on chain ${parseInt(cur, 16)}, not ${d.chain.id}. Switch to ${d.chain.name} in MetaMask and try again.`);
+  } catch (e) {
+    if (isUserReject(e)) throw new Error(`You closed MetaMask's connect screen. Tap Connect wallet again, keep your account ticked and ${d.chain.name} ticked, then tap Connect.`);
+    throw new Error(`MetaMask couldn't update this site's permissions: ${walletErr(e)}`);
+  }
+  granted.add(d.chain.id);
 }
 
-const isAddrErr = (e: any) => /must provide (a permitted )?an? Ethereum address|not (been )?authorized|unauthorized/i.test(walletErr(e));
+/** Last resort: drop this site's permission and connect from scratch (a fresh connect puts the account on every chain
+ *  MetaMask knows, HashKey Chain included, now that it has been added). */
+export async function reconnectFresh(d: Deployment): Promise<Address> {
+  try { await window.ethereum.request({ method: "wallet_revokePermissions", params: [{ eth_accounts: {} }] }); } catch { /* older wallets */ }
+  const a = await freshFrom();
+  await switchTo(d);
+  granted.add(d.chain.id);
+  return a;
+}
+
+/** Make sure the connected account is permitted on this chain for this site. */
+export async function ensureChainPermission(d: Deployment, force = false): Promise<void> {
+  if (!force && granted.has(d.chain.id)) return;
+  const want = "0x" + d.chain.id.toString(16);
+  const p = await permittedChains(window.ethereum);
+  const missing = p !== null && !p.includes(want);
+  // On MetaMask mobile the chain can be listed while its account list is empty, and a dapp can't see that, so re-grant once.
+  if (force || missing || isMetaMaskMobile()) {
+    await grantAccountOnChain(d);
+    await switchTo(d);
+    await freshFrom();
+  } else granted.add(d.chain.id);
+}
+
+const isAddrErr = (e: any) => /must provide (a permitted |an? )Ethereum address|not (been )?authorized|unauthorized/i.test(walletErr(e));
 
 /**
  * Send one transaction through the injected wallet (MetaMask mobile safe): right chain, chain permitted for this
@@ -151,14 +182,16 @@ export async function sendViaWallet(d: Deployment, pub: PublicClient, tx: Omit<T
 
   // A rejected-by-validation send never creates a transaction, so retrying is safe.
   const errs: string[] = [];
-  let f: Fees = fees, permFixed = false;
-  for (let i = 0; i < 4; i++) {
+  let f: Fees = fees, addrFixes = 0;
+  for (let i = 0; i < 5; i++) {
     try {
       return (await eth.request({ method: "eth_sendTransaction", params: [buildRequest(from, full, f)] })) as Hex;
     } catch (e: any) {
       if (isUserReject(e)) throw new Error("You rejected the transaction in your wallet.");
       errs.push(walletErr(e));
-      if (isAddrErr(e) && !permFixed) { permFixed = true; await ensureChainPermission(d, true); from = await freshFrom(); continue; }
+      if (isAddrErr(e) && addrFixes === 0) { addrFixes++; await ensureChainPermission(d, true); from = await freshFrom(); continue; }
+      if (isAddrErr(e) && addrFixes === 1) { addrFixes++; from = await reconnectFresh(d); continue; }
+      if (isAddrErr(e)) throw new Error(`MetaMask still won't let this site use ${from.slice(0, 6)}… on ${d.chain.name}. In MetaMask: Browser → tap the site icon at the top → Permissions → turn on your account for ${d.chain.name}, then try again. (${errs[errs.length - 1]})`);
       if (f.kind === "1559") { f = legacy; continue; } // some builds choke on 1559 fields for custom chains
       break;
     }

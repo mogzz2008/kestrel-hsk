@@ -49,7 +49,7 @@ export function renderLaunch(root: HTMLElement, q: URLSearchParams) {
         </div>
         <button class="btn" id="b-create">Create vault</button> <span id="c-info" style="margin-left:10px"></span></div></div>
       <div class="step" id="s4"><div class="n">4</div><div class="card"><h4>Deposit</h4><p>Deposit HSK (wrapped to WHSK automatically) and/or USDT. The agent keeps some USDT for arbitrage and will rebalance if you only deposit HSK.</p>
-        <div class="inrow" style="max-width:560px"><input type="number" id="amt" value="${chainId === 177 ? "50" : "0.02"}" step="any" min="0"/><button class="btn" id="b-dep">Deposit HSK</button></div>
+        <div class="inrow" style="max-width:560px"><input type="number" id="amt" value="${chainId === 177 ? "20" : "0.02"}" step="any" min="0"/><button class="btn" id="b-dep">Deposit HSK</button></div>
         <div class="inrow" style="max-width:560px;margin-top:8px"><input type="number" id="amtu" placeholder="USDT amount" step="any" min="0"/><button class="btn ghost" id="b-depu">Deposit USDT</button></div>
         <div id="d-info" style="margin-top:8px;color:var(--muted)"></div></div></div>
       <div class="step" id="s5"><div class="n">5</div><div class="card"><h4>Start the agent</h4><p>The agent runs in this tab and signs with the session key. Talk to it in the Terminal: “be conservative”, “stop loss 3%”, “trade every minute”.</p>
