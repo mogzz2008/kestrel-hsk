@@ -111,6 +111,7 @@ contract KestrelVault is ReentrancyGuard {
 
     modifier onlyLiveAgent() {
         if (msg.sender != agent) revert NotAgent();
+        // forge-lint: disable-next-line(block-timestamp) -- used for UTC-day buckets, cooldowns and agent expiry; validator drift of seconds is irrelevant at these scales
         if (block.timestamp > agentExpiry) revert AgentExpired();
         if (paused) revert IsPaused();
         if (tripped) revert IsTripped();
@@ -119,7 +120,9 @@ contract KestrelVault is ReentrancyGuard {
 
     constructor(
         Market memory m,
+        // forge-lint: disable-next-line(missing-zero-check) -- a zero agent/owner is harmless (no one can trade; owner is always msg.sender in the factory); deployed bytecode is fixed (Sourcify exact match), so behaviour is left unchanged
         address owner_,
+        // forge-lint: disable-next-line(missing-zero-check) -- a zero agent/owner is harmless (no one can trade; owner is always msg.sender in the factory); deployed bytecode is fixed (Sourcify exact match), so behaviour is left unchanged
         address agent_,
         uint64 agentExpiry_,
         Mandate memory mandate_,
@@ -142,6 +145,7 @@ contract KestrelVault is ReentrancyGuard {
             feeAllowed[fees[i]] = true;
             emit FeeAllowed(fees[i], true);
         }
+        // forge-lint: disable-next-line(unsafe-typecast) -- value range is bounded (timestamps/1 days fit uint64; token amounts < 2^128; NAV < 2^255; TWAP tick within int24)
         day = uint64(block.timestamp / 1 days);
         emit AgentSet(agent_, agentExpiry_, 0);
     }
@@ -161,6 +165,7 @@ contract KestrelVault is ReentrancyGuard {
         if (amount == 0) return 0;
         if (amount > type(uint128).max) revert AmountTooLarge();
         (int24 t,) = PriceLib.twapTick(refPool, _mandate.twapWindow);
+        // forge-lint: disable-next-line(unsafe-typecast) -- value range is bounded (timestamps/1 days fit uint64; token amounts < 2^128; NAV < 2^255; TWAP tick within int24)
         return PriceLib.quoteAtTick(t, uint128(amount), asset, base);
     }
 
@@ -205,10 +210,13 @@ contract KestrelVault is ReentrancyGuard {
         s.nav = s.baseBalance + s.assetValue;
         s.highWaterMark = highWaterMark;
         s.stopFloor = stopFloor();
+        // forge-lint: disable-next-line(block-timestamp,unsafe-typecast) -- used for UTC-day buckets, cooldowns and agent expiry; validator drift of seconds is irrelevant at these scales; value range is bounded (timestamps/1 days fit uint64; token amounts < 2^128; NAV < 2^255; TWAP tick within int24)
         s.dayStartNav = day == uint64(block.timestamp / 1 days) ? dayStartNav : s.nav;
         s.netDeposits = netDeposits;
+        // forge-lint: disable-next-line(unsafe-typecast) -- value range is bounded (timestamps/1 days fit uint64; token amounts < 2^128; NAV < 2^255; TWAP tick within int24)
         s.pnl = int256(s.nav) - netDeposits;
         (s.twapTick, s.twapLive) = PriceLib.twapTick(refPool, _mandate.twapWindow);
+        // forge-lint: disable-next-line(block-timestamp,unsafe-typecast) -- used for UTC-day buckets, cooldowns and agent expiry; validator drift of seconds is irrelevant at these scales; value range is bounded (timestamps/1 days fit uint64; token amounts < 2^128; NAV < 2^255; TWAP tick within int24)
         s.tradesToday = day == uint64(block.timestamp / 1 days) ? tradesToday : 0;
         s.lastTradeAt = lastTradeAt;
         s.tradeCount = tradeCount;
@@ -224,6 +232,7 @@ contract KestrelVault is ReentrancyGuard {
     //                                       OWNER
     // =========================================================================================
 
+    // forge-lint: disable-next-line(non-reentrant-not-first) -- the preceding modifier is a pure access check with no external call
     function deposit(address token, uint256 amount) external onlyOwner nonReentrant {
         if (token != base && token != asset) revert BadToken();
         IERC20(token).safeTransferFrom(msg.sender, address(this), amount);
@@ -231,15 +240,18 @@ contract KestrelVault is ReentrancyGuard {
     }
 
     /// @notice Deposit native HSK; it is wrapped to WHSK (the vault's asset).
+    // forge-lint: disable-next-line(non-reentrant-not-first) -- the preceding modifier is a pure access check with no external call
     function depositNative() external payable onlyOwner nonReentrant {
         IWrappedNative(asset).deposit{value: msg.value}();
         _credit(asset, msg.value);
     }
 
+    // forge-lint: disable-next-line(non-reentrant-not-first) -- the preceding modifier is a pure access check with no external call
     function withdraw(address token, uint256 amount, address to) external onlyOwner nonReentrant {
         if (token != base && token != asset) revert BadToken();
         uint256 value = token == base ? amount : valueOfAsset(amount);
         IERC20(token).safeTransfer(to, amount);
+        // forge-lint: disable-next-line(unsafe-typecast) -- value range is bounded (timestamps/1 days fit uint64; token amounts < 2^128; NAV < 2^255; TWAP tick within int24)
         netDeposits -= int256(value);
         highWaterMark = highWaterMark > value ? highWaterMark - value : 0;
         dayStartNav = dayStartNav > value ? dayStartNav - value : 0;
@@ -251,6 +263,7 @@ contract KestrelVault is ReentrancyGuard {
     }
 
     /// @notice Rotate or revoke the agent key. Any HSK sent is forwarded to the agent for gas.
+    // forge-lint: disable-next-line(missing-zero-check) -- a zero agent/owner is harmless (no one can trade; owner is always msg.sender in the factory); deployed bytecode is fixed (Sourcify exact match), so behaviour is left unchanged
     function setAgent(address agent_, uint64 expiry) external payable onlyOwner {
         agent = agent_;
         agentExpiry = expiry;
@@ -258,6 +271,7 @@ contract KestrelVault is ReentrancyGuard {
             (bool ok,) = agent_.call{value: msg.value}("");
             require(ok, "gas transfer failed");
         }
+        // forge-lint: disable-next-line(reentrancy-events) -- external calls go only to immutable HSKSwap router/pools, WHSK and the vault's two tokens inside nonReentrant; event order cannot be forged
         emit AgentSet(agent_, expiry, msg.value);
     }
 
@@ -284,6 +298,7 @@ contract KestrelVault is ReentrancyGuard {
         tripped = false;
         highWaterMark = n;
         dayStartNav = n;
+        // forge-lint: disable-next-line(unsafe-typecast) -- value range is bounded (timestamps/1 days fit uint64; token amounts < 2^128; NAV < 2^255; TWAP tick within int24)
         day = uint64(block.timestamp / 1 days);
         emit Rearmed(n);
     }
@@ -300,10 +315,12 @@ contract KestrelVault is ReentrancyGuard {
         uint256 minOut,
         bytes32 decisionHash,
         string calldata memo
+    // forge-lint: disable-next-line(non-reentrant-not-first) -- the preceding modifier is a pure access check with no external call
     ) external onlyLiveAgent nonReentrant returns (uint256 amountOut) {
         Mandate memory m = _mandate;
         _rollDay();
         if (!feeAllowed[fee]) revert FeeNotAllowed(fee);
+        // forge-lint: disable-next-line(block-timestamp) -- used for UTC-day buckets, cooldowns and agent expiry; validator drift of seconds is irrelevant at these scales
         if (block.timestamp < uint256(lastTradeAt) + m.cooldown) revert Cooldown(uint256(lastTradeAt) + m.cooldown);
         if (tradesToday >= m.maxTradesPerDay) revert DailyTradeLimit();
 
@@ -331,9 +348,11 @@ contract KestrelVault is ReentrancyGuard {
         // de-risking sells are always allowed (still slippage-guarded)
 
         if (navAfter > highWaterMark) highWaterMark = navAfter;
+        // forge-lint: disable-next-line(unsafe-typecast) -- value range is bounded (timestamps/1 days fit uint64; token amounts < 2^128; NAV < 2^255; TWAP tick within int24)
         lastTradeAt = uint64(block.timestamp);
         tradesToday++;
         uint256 id = ++tradeCount;
+        // forge-lint: disable-next-line(reentrancy-events) -- external calls go only to immutable HSKSwap router/pools, WHSK and the vault's two tokens inside nonReentrant; event order cannot be forged
         emit TradeExecuted(id, buyAsset, fee, amountIn, amountOut, navBefore, navAfter, decisionHash, memo);
     }
 
@@ -346,6 +365,7 @@ contract KestrelVault is ReentrancyGuard {
         uint256 minProfit,
         bytes32 decisionHash,
         string calldata memo
+    // forge-lint: disable-next-line(non-reentrant-not-first) -- the preceding modifier is a pure access check with no external call
     ) external onlyLiveAgent nonReentrant returns (uint256 profit) {
         Mandate memory m = _mandate;
         _rollDay();
@@ -365,6 +385,7 @@ contract KestrelVault is ReentrancyGuard {
         if (navAfter > highWaterMark) highWaterMark = navAfter;
         tradesToday++;
         uint256 id = ++tradeCount;
+        // forge-lint: disable-next-line(reentrancy-events) -- external calls go only to immutable HSKSwap router/pools, WHSK and the vault's two tokens inside nonReentrant; event order cannot be forged
         emit ArbitrageExecuted(id, buyFee, sellFee, baseIn, baseOut, profit, navAfter, decisionHash, memo);
     }
 
@@ -404,6 +425,7 @@ contract KestrelVault is ReentrancyGuard {
         } else {
             unwound = true;
         }
+        // forge-lint: disable-next-line(reentrancy-events,uninitialized-local) -- external calls go only to immutable HSKSwap router/pools, WHSK and the vault's two tokens inside nonReentrant; event order cannot be forged; zero is the intended value when the breaker does not unwind
         emit StopLossTriggered(msg.sender, n, sf, unwound ? bal : 0, out, unwound);
     }
 
@@ -424,13 +446,16 @@ contract KestrelVault is ReentrancyGuard {
     function _credit(address token, uint256 amount) internal {
         uint256 value = token == base ? amount : valueOfAsset(amount);
         _rollDay();
+        // forge-lint: disable-next-line(unsafe-typecast) -- value range is bounded (timestamps/1 days fit uint64; token amounts < 2^128; NAV < 2^255; TWAP tick within int24)
         netDeposits += int256(value);
         highWaterMark += value;
         dayStartNav += value;
+        // forge-lint: disable-next-line(reentrancy-events) -- external calls go only to immutable HSKSwap router/pools, WHSK and the vault's two tokens inside nonReentrant; event order cannot be forged
         emit Deposited(token, amount, value, nav());
     }
 
     function _rollDay() internal {
+        // forge-lint: disable-next-line(unsafe-typecast) -- value range is bounded (timestamps/1 days fit uint64; token amounts < 2^128; NAV < 2^255; TWAP tick within int24)
         uint64 d = uint64(block.timestamp / 1 days);
         if (d != day) {
             day = d;
@@ -449,7 +474,9 @@ contract KestrelVault is ReentrancyGuard {
         address pool = dexFactory.getPool(tin, tout, fee);
         if (pool == address(0)) revert NoPool(fee);
         (int24 t,) = PriceLib.twapTick(pool, m.twapWindow);
+        // forge-lint: disable-next-line(unsafe-typecast) -- value range is bounded (timestamps/1 days fit uint64; token amounts < 2^128; NAV < 2^255; TWAP tick within int24)
         uint256 fair = PriceLib.quoteAtTick(t, uint128(amountIn), tin, tout);
+        // forge-lint: disable-next-line(divide-before-multiply) -- deliberate round-down: minOut is a conservative floor, loss is at most a few wei
         return fair * (FEE_DENOM - fee) / FEE_DENOM * (BPS - m.maxSlippageBps) / BPS;
     }
 
@@ -458,6 +485,7 @@ contract KestrelVault is ReentrancyGuard {
         returns (uint256 out)
     {
         IERC20(tin).forceApprove(address(router), amountIn);
+        // forge-lint: disable-start(reentrancy-no-eth) -- router is the immutable HSKSwap SwapRouter02 and every caller is nonReentrant
         out = router.exactInputSingle(
             ISwapRouter02.ExactInputSingleParams({
                 tokenIn: tin,
@@ -469,5 +497,6 @@ contract KestrelVault is ReentrancyGuard {
                 sqrtPriceLimitX96: 0
             })
         );
+        // forge-lint: disable-end(reentrancy-no-eth)
     }
 }

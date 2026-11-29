@@ -10,3 +10,4 @@ agent/state/
 *.recovery.lock
 ops/
 PROGRESS.md
+review/

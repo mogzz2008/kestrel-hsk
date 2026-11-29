@@ -20,11 +20,13 @@ library PriceLib {
             try IUniswapV3Pool(pool).observe(ago) returns (int56[] memory cum, uint160[] memory) {
                 int56 delta = cum[1] - cum[0];
                 int56 w = int56(uint56(window));
+                // forge-lint: disable-next-line(unsafe-typecast) -- value range is bounded (timestamps/1 days fit uint64; token amounts < 2^128; NAV < 2^255; TWAP tick within int24)
                 tick = int24(delta / w);
                 if (delta < 0 && (delta % w != 0)) tick--;
                 return (tick, true);
             } catch {}
         }
+        // forge-lint: disable-next-line(unused-return) -- only the tick from slot0 is needed
         (, tick,,,,,) = IUniswapV3Pool(pool).slot0();
         return (tick, false);
     }
