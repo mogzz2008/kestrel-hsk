@@ -41,6 +41,7 @@ const pub = createPublicClient({ chain: net.chain, transport: http() });
 const wallet = watch ? null : createWalletClient({ chain: net.chain, transport: http(), account: privateKeyToAccount(process.env.AGENT_PK as Hex) });
 const agent = new KestrelAgent(pub as any, wallet as any, net, vault, store, log, net.chain.id === 177 ? "cex" : "ema");
 if (process.env.RISK) agent.setSettings({ ...agent.state.settings, risk: process.env.RISK as any });
+if (process.env.INTERVAL_SEC) agent.setSettings({ ...agent.state.settings, intervalSec: Number(process.env.INTERVAL_SEC) });
 
 console.log(`Kestrel agent on ${net.label} · vault ${vault} · ${watch ? "WATCH (no tx)" : `agent ${wallet!.account.address}`}`);
 for (;;) {
