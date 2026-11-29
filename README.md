@@ -9,7 +9,7 @@
 Atomic fee-tier arbitrage · DEX-vs-market spread trading · stop-loss & take-profit · a chat copilot ·
 all from a vault **you** own, with every risk limit enforced **on-chain** on HashKey Chain.
 
-**[Live app](https://mogzz2008.github.io/kestrel-hsk/)** · **[Demo video](docs/kestrel-demo.mp4)** · **[On-chain proof](https://mogzz2008.github.io/kestrel-hsk/#/proof)** · Track 1: AI Agent Trading · HSK Chain Horizon Hackathon (Seoul)
+**[Live app](https://mogzz2008.github.io/kestrel-hsk/)** · **[Demo video](https://github.com/mogzz2008/kestrel-hsk/releases/download/v1.0-demo/kestrel-demo.mp4)** · **[On-chain proof](https://mogzz2008.github.io/kestrel-hsk/#/proof)** · Track 1: AI Agent Trading · HSK Chain Horizon Hackathon (Seoul)
 
 </div>
 
