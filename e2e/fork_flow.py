@@ -56,7 +56,10 @@ async def main():
             await pg.wait_for_timeout(2000)
             res["deposit"] = (await pg.text_content("#d-info")).strip(); res["owner"] = (await pg.text_content("#m-body")).strip()[:300]
             await pg.screenshot(path=str(OUT / f"{MODE}-launch.png"), full_page=True)
-            await pg.click("#b-start"); await pg.wait_for_timeout(25000)
+            await pg.click("#b-start")
+            for _ in range(10):
+                await pg.wait_for_timeout(3000)
+                if "LIVE" in ((await pg.text_content("#modepill")) or ""): break
             res["mode"] = (await pg.text_content("#modepill")).strip()
             res["stream"] = (await pg.text_content("#stream")).strip()[:600]
             await pg.screenshot(path=str(OUT / f"{MODE}-terminal.png"), full_page=True)
