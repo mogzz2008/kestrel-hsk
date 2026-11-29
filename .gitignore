@@ -9,3 +9,4 @@ agent/state/
 *.log
 *.recovery.lock
 ops/
+PROGRESS.md
