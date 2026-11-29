@@ -74,7 +74,9 @@ export function renderLaunch(root: HTMLElement, q: URLSearchParams) {
   const need = () => { if (!wallet.address) throw new Error("Connect your wallet first (step 1)."); };
   const run = (btn: HTMLButtonElement, f: () => Promise<void>) => async () => {
     btn.disabled = true;
-    try { await f(); } catch (e: any) { toast(`⚠️ ${esc(e?.shortMessage ?? e?.message ?? String(e))}`, 7000); } finally { btn.disabled = false; mark(); }
+    const label = btn.innerHTML;
+    btn.classList.add("busy"); btn.innerHTML = `<span class="spin"></span>Confirming on ${d.chain.name}…`;
+    try { await f(); } catch (e: any) { toast(`⚠️ ${esc(e?.shortMessage ?? e?.message ?? String(e))}`, 7000); } finally { btn.disabled = false; btn.classList.remove("busy"); btn.innerHTML = label; mark(); }
   };
 
   async function refreshOwner() {

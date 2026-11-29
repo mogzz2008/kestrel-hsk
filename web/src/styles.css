@@ -165,3 +165,12 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .flow .card { min-height: 150px; } .flow .ic { font-size: 22px; } .flow h4 { margin: 8px 0 6px; } .flow p { color: var(--muted); margin: 0; line-height: 1.5; font-size: 13px; }
 .cmp { width: 100%; border-collapse: collapse; font-size: 13px; } .cmp th, .cmp td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; } .cmp th { color: var(--muted); font-weight: 600; }
 .foot { text-align: center; color: var(--dim); font-size: 12px; padding: 28px 0 10px; }
+
+/* route change: soft rise-in, plus a cross-fade where View Transitions exist */
+#page.enter { animation: pagein .5s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes pagein { from { opacity: 0; transform: translateY(14px); } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .45s; }
+/* busy buttons: animated spinner + label while a transaction confirms */
+.btn.busy, .btn.busy:disabled { opacity: 1; cursor: progress; background: linear-gradient(90deg, #ff7a1a, #ffb35c, #ff7a1a); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+.btn .spin { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -2px; border: 2px solid rgba(26,13,2,.35); border-top-color: #1a0d02; border-radius: 50%; animation: spin .7s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }

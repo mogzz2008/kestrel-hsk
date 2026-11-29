@@ -44,12 +44,19 @@ function route() {
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
   const name = routes[path] ? path : "terminal";
   document.querySelectorAll<HTMLAnchorElement>(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.r === name));
-  cleanup?.();
-  const root = document.getElementById("page")!;
-  root.innerHTML = "";
-  window.scrollTo(0, 0);
-  cleanup = (routes[name](root, new URLSearchParams(qs ?? "")) as Cleanup) ?? null;
+  const swap = () => {
+    cleanup?.();
+    const root = document.getElementById("page")!;
+    root.innerHTML = "";
+    window.scrollTo(0, 0);
+    root.classList.remove("enter"); void root.offsetWidth; root.classList.add("enter");
+    cleanup = (routes[name](root, new URLSearchParams(qs ?? "")) as Cleanup) ?? null;
+  };
+  const vt = (document as any).startViewTransition;
+  if (vt && !first) vt.call(document, swap); else swap();
+  first = false;
 }
+let first = true;
 
 shell();
 window.addEventListener("hashchange", route);

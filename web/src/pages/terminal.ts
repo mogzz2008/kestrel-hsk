@@ -72,7 +72,7 @@ export function renderTerminal(root: HTMLElement, q: URLSearchParams) {
         <div class="chat">
           <div class="msgs" id="msgs"></div>
           <div class="chips" id="chips"></div>
-          <form class="inrow" id="chatform"><input type="text" id="chatin" placeholder="e.g. “set stop loss to 3% and trade every 30 seconds”" autocomplete="off"/><button class="btn">Send</button></form>
+          <form class="inrow" id="chatform"><input type="text" id="chatin" placeholder="Ask Kestrel… e.g. “stop loss 3%”" autocomplete="off"/><button class="btn">Send</button></form>
         </div>
       </div>
       <div class="card"><h3>Decision stream<span class="r" id="nexttick"></span></h3><div class="stream" id="stream"></div></div>
