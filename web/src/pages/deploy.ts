@@ -62,9 +62,12 @@ export function renderDeploy(root: HTMLElement, q: URLSearchParams) {
 
   ($("#b-d", root) as HTMLButtonElement).onclick = run($("#b-d", root) as HTMLButtonElement, async () => {
     if (!wallet.address) await connect(d);
-    const h = await injectedWallet(d).deployContract({ abi: factoryAbi, bytecode: factoryBytecode, args: [market] } as any);
+    let gas: bigint | undefined;
+    try { gas = ((await pub.estimateGas({ account: wallet.address!, data: encodeDeployData({ abi: factoryAbi, bytecode: factoryBytecode, args: [market] } as any) })) * 12n) / 10n; } catch { gas = undefined; }
+    const h = await injectedWallet(d).deployContract({ abi: factoryAbi, bytecode: factoryBytecode, args: [market], gas } as any);
     $("#dinfo", root).innerHTML = `deploying… <a href="${explorerTx(d, h)}" target="_blank">tx ↗</a>`;
     const rc = await pub.waitForTransactionReceipt({ hash: h });
+    if (rc.status !== "success" || !rc.contractAddress) throw new Error("Deploy reverted on-chain. Check you have enough HSK for gas and try again.");
     const addr = rc.contractAddress as Address;
     if (chainId === 177) localStorage.setItem("kestrel.mainnet.factory", addr);
     $("#dinfo", root).innerHTML = `✓ KestrelFactory <a class="num" target="_blank" href="${explorerAddr(d, addr)}">${addr}</a> (block ${rc.blockNumber})`;

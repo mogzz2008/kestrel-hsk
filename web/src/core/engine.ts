@@ -161,7 +161,9 @@ export class KestrelAgent {
         req = { functionName: "trade", args: [buy, d.fee, amt, minOut, hash, `${d.tag}: ${this.memo(d)}`.slice(0, 110)] };
       } else return;
       const { request } = await this.pub.simulateContract({ address: this.vault, abi: vaultAbi, account: w.account, ...req });
-      const tx = await w.writeContract(request as any);
+      let gas: bigint | undefined;
+      try { gas = ((await this.pub.estimateContractGas({ address: this.vault, abi: vaultAbi, account: w.account, ...req } as any)) * 13n) / 10n + 30_000n; } catch { gas = undefined; }
+      const tx = await w.writeContract({ ...(request as any), gas });
       this.log({ t: Date.now() / 1000, kind: "tx", text: `sent ${req.functionName}`, tx, hash });
       const rc = await this.pub.waitForTransactionReceipt({ hash: tx });
       if (rc.status !== "success") { this.log({ t: Date.now() / 1000, kind: "error", text: `${req.functionName} reverted on-chain`, tx }); return tx; }

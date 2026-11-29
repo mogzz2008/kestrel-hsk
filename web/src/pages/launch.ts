@@ -1,6 +1,6 @@
 import { type Address, decodeEventLog, formatEther, parseEther, maxUint256, parseUnits } from "viem";
 import { $, esc, short, toast } from "../ui/dom";
-import { connect, deploymentFor, injectedWallet, myVaultKey, pubFor, sessionAccount, wallet } from "../app";
+import { confirmTx, connect, deploymentFor, injectedWallet, myVaultKey, pubFor, sessionAccount, wallet, writeBuffered } from "../app";
 import { explorerAddr, explorerTx } from "../core/chains";
 import { factoryAbi, vaultAbi } from "../core/generated";
 import { erc20Abi } from "../core/abis";
@@ -102,9 +102,9 @@ export function renderLaunch(root: HTMLElement, q: URLSearchParams) {
         </div>`;
       const w = () => injectedWallet(d);
       const send = async (functionName: string, args: any[] = [], value?: bigint) => {
-        const h = await w().writeContract({ address: vault!, abi: vaultAbi, functionName: functionName as any, args: args as any, value } as any);
+        const h = await writeBuffered(d, pub as any, { address: vault!, abi: vaultAbi, functionName, args, value });
         toast(`sent · <a href="${explorerTx(d, h)}" target="_blank">tx ↗</a>`);
-        await pub.waitForTransactionReceipt({ hash: h });
+        await confirmTx(pub as any, h);
         toast("✓ confirmed"); await refreshOwner();
       };
       const b = (id: string) => $(id, root) as HTMLButtonElement;
@@ -134,9 +134,9 @@ export function renderLaunch(root: HTMLElement, q: URLSearchParams) {
     };
     const expiry = BigInt(Math.floor(Date.now() / 1000) + Number(($("#days", root) as HTMLInputElement).value) * 86400);
     const gas = parseEther(($("#gas", root) as HTMLInputElement).value);
-    const h = await injectedWallet(d).writeContract({ address: d.kestrelFactory, abi: factoryAbi, functionName: "createVault", args: [session.address, expiry, mandate, d.fees], value: gas } as any);
+    const h = await writeBuffered(d, pub as any, { address: d.kestrelFactory, abi: factoryAbi, functionName: "createVault", args: [session.address, expiry, mandate, d.fees], value: gas });
     $("#c-info", root).innerHTML = `creating… <a href="${explorerTx(d, h)}" target="_blank">tx ↗</a>`;
-    const rc = await pub.waitForTransactionReceipt({ hash: h });
+    const rc = await confirmTx(pub as any, h);
     for (const lg of rc.logs) {
       try { const ev: any = decodeEventLog({ abi: factoryAbi, data: lg.data, topics: lg.topics }); if (ev.eventName === "VaultCreated") vault = ev.args.vault; } catch { /* */ }
     }
@@ -149,9 +149,9 @@ export function renderLaunch(root: HTMLElement, q: URLSearchParams) {
   ($("#b-dep", root) as HTMLButtonElement).onclick = run($("#b-dep", root) as HTMLButtonElement, async () => {
     need(); if (!vault) throw new Error("Create the vault first (step 3).");
     const v = parseEther(($("#amt", root) as HTMLInputElement).value || "0");
-    const h = await injectedWallet(d).writeContract({ address: vault, abi: vaultAbi, functionName: "depositNative", value: v } as any);
+    const h = await writeBuffered(d, pub as any, { address: vault, abi: vaultAbi, functionName: "depositNative", value: v });
     $("#d-info", root).innerHTML = `depositing… <a href="${explorerTx(d, h)}" target="_blank">tx ↗</a>`;
-    await pub.waitForTransactionReceipt({ hash: h });
+    await confirmTx(pub as any, h);
     $("#d-info", root).textContent = "✓ deposited";
     await refreshOwner();
   });
@@ -162,8 +162,8 @@ export function renderLaunch(root: HTMLElement, q: URLSearchParams) {
     const w = injectedWallet(d);
     const allowance = (await pub.readContract({ address: d.base.address, abi: erc20Abi, functionName: "allowance", args: [wallet.address!, vault] })) as bigint;
     if (allowance < amt) { const a = await w.writeContract({ address: d.base.address, abi: erc20Abi, functionName: "approve", args: [vault, maxUint256] } as any); await pub.waitForTransactionReceipt({ hash: a }); }
-    const h = await w.writeContract({ address: vault, abi: vaultAbi, functionName: "deposit", args: [d.base.address, amt] } as any);
-    await pub.waitForTransactionReceipt({ hash: h });
+    const h = await writeBuffered(d, pub as any, { address: vault, abi: vaultAbi, functionName: "deposit", args: [d.base.address, amt] });
+    await confirmTx(pub as any, h);
     $("#d-info", root).textContent = "✓ USDT deposited";
     await refreshOwner();
   });

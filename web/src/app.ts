@@ -70,3 +70,17 @@ export function sessionWallet(d: Deployment) {
 
 export const myVaultKey = (chainId: number) => `kestrel.vault.${chainId}`;
 export { TESTNET, MAINNET };
+
+/** Write through the browser wallet with a 30% gas buffer (estimates on HSK Chain can land a few % short
+ *  when a TWAP observation is written between estimate and inclusion), and fail loudly on a revert. */
+export async function writeBuffered(d: Deployment, pub: PublicClient, params: any): Promise<Hex> {
+  const account = wallet.address!;
+  let gas: bigint | undefined;
+  try { gas = ((await pub.estimateContractGas({ ...params, account })) * 13n) / 10n + 30_000n; } catch { gas = undefined; }
+  return injectedWallet(d).writeContract({ ...params, gas } as any);
+}
+export async function confirmTx(pub: PublicClient, hash: Hex) {
+  const rc = await pub.waitForTransactionReceipt({ hash });
+  if (rc.status !== "success") throw new Error(`Transaction reverted on-chain (${hash.slice(0, 10)}…). Nothing changed; try again.`);
+  return rc;
+}
