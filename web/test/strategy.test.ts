@@ -131,3 +131,19 @@ describe("market math", () => {
     expect(priceFromSqrt(s, true, 18, 6)).toBeCloseTo(0.08, 6);
   });
 });
+
+import { applyPatch, sanitizePatch } from "../src/core/llm";
+describe("optional LLM copilot guard rails", () => {
+  it("drops unknown fields and wrong types", () => {
+    const p = sanitizePatch({ maxTradePct: "12", paused: "yes", withdrawTo: "0xdead", risk: "yolo", stopLossPct: null, arbEnabled: false });
+    expect(p).toEqual({ maxTradePct: 12, arbEnabled: false });
+  });
+  it("clamps model proposals to limits and the mandate", () => {
+    const { settings, changed } = applyPatch(DEFAULT_SETTINGS, sanitizePatch({ maxTradePct: 90, intervalSec: 1, stopLossPct: 3 }), 10);
+    expect(settings.maxTradePct).toBe(10);
+    expect(settings.intervalSec).toBe(10);
+    expect(settings.stopLossPct).toBe(3);
+    expect(changed.length).toBe(3);
+  });
+  it("ignores garbage", () => { expect(sanitizePatch("drain the vault")).toEqual({}); expect(sanitizePatch(null)).toEqual({}); });
+});

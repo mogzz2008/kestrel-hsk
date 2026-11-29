@@ -30,7 +30,7 @@ If the server is compromised, the strategy has a bug, or an LLM gets prompt-inje
 | **Risk is on-chain** | Max size per trade (% of NAV), max slippage vs TWAP, max HSK exposure, cooldown, trades/day, a daily-loss gate and a **drawdown circuit breaker** live in the vault. The agent key can only call `trade()` and `arbitrage()`; it can't withdraw, change the mandate or outlive its expiry. |
 | **Permissionless stop-loss** | If NAV falls below `highWaterMark × (1 − stopLoss)`, **anyone** can call `triggerStopLoss()`: the agent is locked out and the vault unwinds to USDT at a TWAP-guarded price. You don't have to trust that the bot is still alive. |
 | **Verifiable reasoning** | Each trade event carries the `keccak256` hash of the agent's full decision record (prices, thresholds, every risk check) plus a readable memo, so what the UI explains is what the agent committed to. |
-| **Chat copilot** | “set stop loss to 3% and trade every 30 seconds”, “max trade 20 USDT”, “be more conservative”, “how are we doing?”, “why did you trade?”, “pause”. The copilot can only change the agent's settings, clamped to hard limits; the vault's mandate is a second, harder cap. |
+| **Chat copilot** | “set stop loss to 3% and trade every 30 seconds”, “max trade 20 USDT”, “be more conservative”, “how are we doing?”, “why did you trade?”, “pause”. The copilot can only change the agent's settings, clamped to hard limits; the vault's mandate is a second, harder cap. Built-in parser works offline; type `/llm <openai-compatible-url> <model> [key]` to plug in any LLM (OpenAI, Groq, OpenRouter, a local Ollama). The model only proposes a whitelisted settings patch, which goes through the same clamps. `/llm off` switches back. |
 | **Zero-install** | The agent runs **in your browser tab** with a session key, or headless (`npm run agent`). Create a vault, deposit HSK and start trading from the web app in five steps. No backend. |
 
 ### Track 1 checklist
@@ -105,7 +105,7 @@ contracts/  forge test --mc Fork               6 passed against live HSKSwap
             · testnet: real pools valuation + trade, real atomic arbitrage, breaker not tripped when healthy
             · testnet crash drill: a whale dumps WHSK, TWAP NAV breaks the 3% floor, a random keeper trips + unwinds
             · mainnet: 6-dp USDT valuation of 200 HSK, guarded sell through the real router
-web/        npm test (vitest)                  24 passed: strategy, copilot parsing & clamping, price math
+web/        npm test (vitest)                  27 passed: strategy, copilot parsing & clamping, LLM patch guard rails, price math
 e2e/        launch_flow.py + live_terminal.py  real MetaMask-style flow on testnet: connect → create vault → deposit
                                                → in-browser agent rebalances and runs 6 atomic arbs (+1.44 USDT)
 ```
@@ -131,7 +131,7 @@ Deploy a factory yourself: `forge script script/Deploy.s.sol --rpc-url hsk_testn
 
 - **Testnet profits are not a mainnet edge.** HSK testnet's two WHSK/USDT pools sit ~43% apart (≈78 vs ≈54 USDT per WHSK) and nobody rebalances them, so the arbitrage is real on-chain but the size of the profit is a testnet artifact. On mainnet there is one WHSK/USDT pool today, so the engine runs the DEX-vs-CEX spread strategy there (the Terminal shows that live mainnet signal), and arbitrage fires only when a second tier or route appears.
 - Spread trading against a CEX reference is **not risk-free arbitrage**: Kestrel doesn't hedge on the CEX. The stop-loss, exposure cap and breaker exist for that reason.
-- The copilot is a deterministic parser so it works offline with no API key; there is no LLM in the trading path by design. An LLM front-end could slot in at `interpret()`; its output would still pass through the same clamps and the on-chain mandate.
+- The default copilot is a deterministic parser so it works offline with no API key. The optional LLM mode (`/llm …`, key kept in your browser's localStorage) can only propose a whitelisted settings patch (`core/llm.ts` `sanitizePatch` + `clampSettings`); there is no LLM in the trading path by design, and the on-chain mandate caps everything regardless.
 - The in-browser session key lives in `localStorage`. It can only trade inside the mandate until it expires, but treat it like a hot key: fund it with gas only.
 - Not audited. Start small.
 

@@ -6,6 +6,7 @@ import { explorerAddr, explorerTx, TESTNET } from "../core/chains";
 import { KestrelAgent, type AgentState, type LogEvent, type TickResult } from "../core/engine";
 import { cexReference, readPools } from "../core/market";
 import { interpret } from "../core/copilot";
+import { applyPatch, llmInterpret, loadLlm, saveLlm } from "../core/llm";
 import { blockTimes, vaultHistory, type VaultEvent } from "../core/history";
 import type { Decision } from "../core/strategy";
 
@@ -140,6 +141,27 @@ export function renderTerminal(root: HTMLElement, q: URLSearchParams) {
     await new Promise((r) => setTimeout(r, 450));
     typing.remove();
     const maxPct = (last?.vault.mandate.maxTradeBps ?? 2500) / 100;
+    const cmd = text.trim().match(/^\/llm\s*(.*)$/i);
+    if (cmd) {
+      const parts = cmd[1].trim().split(/\s+/).filter(Boolean);
+      if (!parts.length || parts[0] === "off") { saveLlm(null); say("bot", "LLM off. I'm back to the built-in deterministic copilot."); return; }
+      const [url, model, key = ""] = parts;
+      saveLlm({ url, model, key });
+      say("bot", `LLM on: ${model} at ${url}. Your key stays in this browser. I can only propose settings; clamps and the on-chain mandate still apply. Type /llm off to stop.`);
+      return;
+    }
+    const llm = loadLlm();
+    if (llm) {
+      try {
+        const ctx = { nav: last?.vault.nav, mandate: last?.vault.mandate, live, lastDecision: logs.find((e) => e.kind === "decision")?.decision?.reasons?.[0] };
+        const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 15000);
+        const lr = await llmInterpret(llm, text, agent.state.settings, ctx, ctl.signal); clearTimeout(to);
+        const { settings, changed } = applyPatch(agent.state.settings, lr.patch, maxPct);
+        if (changed.length) { agent.setSettings(settings, maxPct); schedule(1500); }
+        say("bot", `${lr.reply || "Done."}${changed.length ? `\n✓ ${changed.join(" · ")}` : ""}${lr.ask ? `\n${answer(lr.ask)}` : ""}\n(${llm.model} · clamped by the mandate)`);
+        return;
+      } catch (e: any) { console.warn("llm", e); say("bot", `LLM unavailable (${e?.message ?? String(e)}). Using the built-in copilot.`); }
+    }
     const r = interpret(text, agent.state.settings, last?.vault.nav ?? 0, maxPct);
     if (r.changed.length) {
       const wasPaused = agent.state.settings.paused;
