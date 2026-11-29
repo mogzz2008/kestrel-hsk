@@ -23,8 +23,9 @@ const CHUNK = 4_900n;
 const PARALLEL = 6;
 const FALLBACK_WINDOW = 200_000n; // no known deploy block (e.g. a fresh mainnet factory): scan the recent window only
 
-async function logsRange(client: PublicClient, address: Address | Address[], fromBlock: bigint, toBlock: bigint): Promise<any[]> {
+async function logsRange(client: PublicClient, address: Address | Address[], fromBlock: bigint, toBlock: bigint, retry = 2): Promise<any[]> {
   try { return await client.getLogs({ address, fromBlock, toBlock }); } catch (e) {
+    if (retry > 0) { await new Promise((r) => setTimeout(r, 400 * (3 - retry))); return logsRange(client, address, fromBlock, toBlock, retry - 1); }
     if (toBlock - fromBlock < 200n) throw e;
     const mid = (fromBlock + toBlock) / 2n;
     return [...(await logsRange(client, address, fromBlock, mid)), ...(await logsRange(client, address, mid + 1n, toBlock))];
@@ -106,9 +107,26 @@ export async function factoryVaults(client: PublicClient, d: Deployment): Promis
   return out;
 }
 
+// Block timestamps are cosmetic. The public testnet RPC rate-limits large JSON-RPC batches (and its error reply has
+// no CORS header), so fetch a few blocks at a time, retry each with backoff, and leave a timestamp blank if it still fails.
+const TIME_BATCH = 4;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function blockTime(client: PublicClient, b: bigint, tries = 4): Promise<number | undefined> {
+  for (let i = 0; i < tries; i++) {
+    try { return Number((await client.getBlock({ blockNumber: b })).timestamp); } catch { await sleep(300 * 2 ** i); }
+  }
+  return undefined;
+}
+
 export async function blockTimes(client: PublicClient, blocks: bigint[]): Promise<Map<bigint, number>> {
   const uniq = [...new Set(blocks.map(String))].map(BigInt);
   const m = new Map<bigint, number>();
-  await Promise.all(uniq.map(async (b) => { const blk = await client.getBlock({ blockNumber: b }); m.set(b, Number(blk.timestamp)); }));
+  for (let i = 0; i < uniq.length; i += TIME_BATCH) {
+    const part = uniq.slice(i, i + TIME_BATCH);
+    const ts = await Promise.all(part.map((b) => blockTime(client, b)));
+    part.forEach((b, k) => { if (ts[k] !== undefined) m.set(b, ts[k]!); });
+    if (i + TIME_BATCH < uniq.length) await sleep(120);
+  }
   return m;
 }

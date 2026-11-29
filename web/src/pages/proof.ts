@@ -21,11 +21,12 @@ export function renderProof(root: HTMLElement, q: URLSearchParams) {
     <div class="kpis kpis4" id="pk"></div>
     <div class="card"><h3>All vault events<span class="r" id="pcount">loading…</span></h3><div class="tape" style="max-height:none" id="plist"></div></div>`;
 
-  (async () => {
+  const load = () => (async () => {
+    $("#pcount", root).textContent = "loading…";
     const vs = await factoryVaults(pubC, d);
     const list = vs.map((v) => v.vault) as Address[];
     const h = await vaultHistory(pubC, d, list);
-    const times = await blockTimes(pubC, h.map((x) => x.block));
+    const times = await blockTimes(pubC, h.map((x) => x.block)).catch(() => new Map<bigint, number>());
     const arbs = h.filter((x) => x.kind === "arb"), trades = h.filter((x) => x.kind === "trade"), stops = h.filter((x) => x.kind === "stop");
     const kpi = (l: string, v: string, s: string, cls = "") => `<div class="kpi"><div class="l">${l}</div><div class="v ${cls}">${v}</div><div class="s">${s}</div></div>`;
     $("#pk", root).innerHTML = kpi("Vaults", String(list.length), "created through the factory") +
@@ -41,5 +42,14 @@ export function renderProof(root: HTMLElement, q: URLSearchParams) {
         ${x.decisionHash ? `<div class="hash">decision ${x.decisionHash}</div>` : ""}</div>
         <div style="text-align:right">${x.pnlDelta !== undefined ? `<div class="num ${x.pnlDelta >= 0 ? "pnl-pos" : "pnl-neg"}">${sig(x.pnlDelta)}</div>` : ""}<a href="${explorerTx(d, x.tx)}" target="_blank">tx ↗</a></div></div>`;
     }).join("");
-  })().catch((e) => { $("#pcount", root).textContent = String(e?.message ?? e); });
+  })().catch((e) => {
+    // never dump a raw RPC error on the page: say what happened and offer a retry
+    console.warn("proof load failed", e);
+    $("#pcount", root).textContent = "RPC busy";
+    $("#plist", root).innerHTML = `<div class="row" style="grid-template-columns:1fr auto"><div><div class="ttl">The ${esc(d.label)} public RPC is busy right now, so the chain logs didn't load.</div>
+      <div class="m">Nothing is wrong with the vaults; the history is on-chain. Try again in a few seconds, or open the factory on the explorer.</div></div>
+      <div style="text-align:right"><button class="btn" id="pretry">Retry</button> <a class="btn ghost" target="_blank" href="${explorerAddr(d, d.kestrelFactory!)}">Explorer ↗</a></div></div>`;
+    $("#pretry", root).addEventListener("click", load);
+  });
+  load();
 }

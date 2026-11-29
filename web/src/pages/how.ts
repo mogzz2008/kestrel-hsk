@@ -12,7 +12,7 @@ export function renderHow(root: HTMLElement) {
     <div class="card"><div class="ic">🛡️</div><h4>4 · Vault checks</h4><p>Size ≤ % of NAV, output ≥ TWAP−fee−slippage, cooldown, trades/day, exposure cap, daily loss and the drawdown floor. Fail any and it reverts.</p></div>
     <div class="card"><div class="ic">⚡</div><h4>5 · Settle</h4><p>HSKSwap SwapRouter02 executes. Arbitrage runs both legs in one tx and reverts unless the vault ends with more USDT.</p></div>
   </div>
-  <div class="grid" style="grid-template-columns:1fr 1fr;gap:18px">
+  <div class="grid how2" style="gap:18px">
     <div class="card"><h3>Who can do what</h3><table class="cmp">
       <tr><th></th><th>Owner wallet</th><th>Agent session key</th><th>Anyone</th></tr>
       <tr><td>Deposit / withdraw</td><td>✓</td><td>✗</td><td>✗</td></tr>
@@ -28,7 +28,7 @@ export function renderHow(root: HTMLElement) {
       <tr><td>Arbitrage &amp; spread in real time</td><td>atomic fee-tier arb · DEX-vs-reference spread engine</td></tr>
       <tr><td>Strict risk controls, stop-loss</td><td>on-chain mandate + per-position SL/TP + drawdown breaker</td></tr>
       <tr><td>Conversational interface</td><td>copilot: positions, P&amp;L, “why”, size, frequency, risk, target</td></tr>
-      <tr><td>Built on HSK Chain</td><td>testnet live; mainnet deploy from the browser in one click</td></tr>
+      <tr><td>Built on HSK Chain</td><td>live on mainnet (verified vault, trading on its own) and testnet; one-click mainnet deploy from the browser</td></tr>
     </table></div>
   </div>`;
 }
