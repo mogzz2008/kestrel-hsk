@@ -29,3 +29,14 @@ describe("wallet tx builder (MetaMask mobile safe)", () => {
     expect(walletErr(v)).toBe("Invalid transaction params: gas must be hex (code -32603)");
   });
 });
+
+import { create2Deploy, CREATE2_DEPLOYER, FACTORY_SALT } from "../src/core/tx";
+describe("CREATE2 factory deploy", () => {
+  it("calldata is salt ++ initcode to the Arachnid deployer, address is deterministic", () => {
+    const c = create2Deploy("0x6080604052");
+    expect(c.to).toBe(CREATE2_DEPLOYER);
+    expect(c.data).toBe(FACTORY_SALT + "6080604052");
+    expect(c.address).toMatch(/^0x[0-9a-fA-F]{40}$/);
+    expect(create2Deploy("0x6080604052").address).toBe(c.address);
+  });
+});

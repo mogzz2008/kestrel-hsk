@@ -1,7 +1,7 @@
 import { type Address, encodeDeployData, formatEther } from "viem";
 import { $, esc, toast } from "../ui/dom";
-import { connect, deploymentFor, pubFor, sendViaWallet, wallet } from "../app";
-import { walletErr } from "../core/tx";
+import { connect, deploymentFor, freshFrom, pubFor, sendViaWallet, wallet } from "../app";
+import { CREATE2_DEPLOYER, create2Deploy, walletErr } from "../core/tx";
 import { explorerAddr, explorerTx } from "../core/chains";
 import { factoryAbi, factoryBytecode } from "../core/generated";
 
@@ -51,7 +51,7 @@ export function renderDeploy(root: HTMLElement, q: URLSearchParams) {
     await connect(d);
     const [bal, gp] = await Promise.all([pub.getBalance({ address: wallet.address! }), pub.getGasPrice()]);
     let gDeploy = 4_200_000n;
-    try { gDeploy = await pub.estimateGas({ account: wallet.address!, data }); } catch { /* fall back to measured 3.85M + margin */ }
+    try { const c2 = create2Deploy(data); gDeploy = await pub.estimateGas({ account: wallet.address!, to: c2.to, data: c2.data }); } catch { /* fall back to measured 3.85M + margin */ }
     const gVault = 3_100_000n;
     const cost = (g: bigint) => Number(formatEther(g * gp));
     const total = cost(gDeploy) + cost(gVault);
@@ -64,17 +64,32 @@ export function renderDeploy(root: HTMLElement, q: URLSearchParams) {
   ($("#b-d", root) as HTMLButtonElement).onclick = run($("#b-d", root) as HTMLButtonElement, async () => {
     if (!wallet.address) await connect(d);
     const el = $("#derr", root); el.textContent = "";
-    // Contract creation: no `to` key, hex data, hex gas (estimate +20%), explicit fees. See core/tx.ts.
-    let gas: bigint;
-    try { gas = (await pub.estimateGas({ account: wallet.address!, data })) * 12n / 10n; }
-    catch (e) { throw new Error(`Deploy simulation failed, nothing sent: ${walletErr(e)}`); }
-    const h = await sendViaWallet(d, pub, { data, gas });
-    $("#dinfo", root).innerHTML = `deploying… <a href="${explorerTx(d, h)}" target="_blank">tx ↗</a>`;
-    const rc = await pub.waitForTransactionReceipt({ hash: h });
-    if (rc.status !== "success" || !rc.contractAddress) throw new Error("Deploy reverted on-chain. Check you have enough HSK for gas and try again.");
-    const addr = rc.contractAddress as Address;
-    if (chainId === 177) { localStorage.setItem("kestrel.mainnet.factory", addr); localStorage.setItem("kestrel.mainnet.fromBlock", String(rc.blockNumber)); }
-    $("#dinfo", root).innerHTML = `✓ KestrelFactory <a class="num" target="_blank" href="${explorerAddr(d, addr)}">${addr}</a> (block ${rc.blockNumber})`;
+    // Deploy through the deterministic CREATE2 deployer: a normal call with a `to`, hex data, hex gas, explicit fees.
+    // MetaMask mobile rejects/mishandles wallet-side contract creation; this sidesteps it. Address is known up front.
+    const c2 = create2Deploy(data);
+    const hasDeployer = ((await pub.getCode({ address: CREATE2_DEPLOYER })) ?? "0x").length > 2;
+    let addr = c2.address as Address;
+    let block: bigint | undefined;
+    if (hasDeployer && ((await pub.getCode({ address: addr })) ?? "0x").length > 2) {
+      toast("This exact factory is already deployed. Using it.");
+    } else {
+      const from = await freshFrom();
+      // Fallback for chains without the deployer: plain contract creation (no `to` key at all).
+      const tx = hasDeployer ? { to: c2.to, data: c2.data } : { data };
+      let gas: bigint;
+      try { gas = (await pub.estimateGas({ account: from, ...tx })) * 12n / 10n; }
+      catch (e) { throw new Error(`Deploy simulation failed, nothing sent: ${walletErr(e)}`); }
+      const h = await sendViaWallet(d, pub, { ...tx, gas });
+      $("#dinfo", root).innerHTML = `deploying… <a href="${explorerTx(d, h)}" target="_blank">tx ↗</a>`;
+      const rc = await pub.waitForTransactionReceipt({ hash: h });
+      if (rc.status !== "success") throw new Error("Deploy reverted on-chain. Check you have enough HSK for gas and try again.");
+      block = rc.blockNumber;
+      if (!hasDeployer) { if (!rc.contractAddress) throw new Error("No contract address in receipt."); addr = rc.contractAddress as Address; }
+      if (((await pub.getCode({ address: addr })) ?? "0x").length <= 2) throw new Error(`Deploy tx succeeded but no code at ${addr}.`);
+    }
+    if (block === undefined) block = await pub.getBlockNumber();
+    if (chainId === 177) { localStorage.setItem("kestrel.mainnet.factory", addr); localStorage.setItem("kestrel.mainnet.fromBlock", String(block)); }
+    $("#dinfo", root).innerHTML = `✓ KestrelFactory <a class="num" target="_blank" href="${explorerAddr(d, addr)}">${addr}</a> (block ${block})`;
     $("#d2", root).classList.add("done"); $("#d3", root).classList.add("active");
     toast("✓ factory deployed. Send this address to your teammate so it goes in the README and chains.ts.", 9000);
   });

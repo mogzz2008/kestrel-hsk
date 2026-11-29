@@ -1,4 +1,4 @@
-import { toHex, type Address, type Hex } from "viem";
+import { concat, getContractAddress, keccak256, toBytes, toHex, type Address, type Hex } from "viem";
 
 /**
  * Wallet transaction helpers tuned for MetaMask mobile.
@@ -58,3 +58,15 @@ export function walletErr(e: any): string {
 }
 
 export const isUserReject = (e: any) => e?.code === 4001 || e?.cause?.code === 4001 || /user (rejected|denied)/i.test(e?.message ?? "");
+
+/** Arachnid's deterministic CREATE2 deployer (present on HSK Chain 177 and 133). Calldata = salt(32) ++ initcode.
+ *  Deploying through it is a plain call with a `to`, which MetaMask mobile handles far better than contract creation. */
+export const CREATE2_DEPLOYER = "0x4e59b44847b379578588920cA78FbF26c0B4956C" as const;
+export const FACTORY_SALT = keccak256(toBytes("kestrel.factory.v1"));
+export function create2Deploy(initcode: Hex, salt: Hex = FACTORY_SALT) {
+  return {
+    to: CREATE2_DEPLOYER as Address,
+    data: concat([salt, initcode]),
+    address: getContractAddress({ opcode: "CREATE2", from: CREATE2_DEPLOYER, salt, bytecode: initcode }),
+  };
+}

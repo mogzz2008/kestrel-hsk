@@ -1,5 +1,5 @@
 import { createPublicClient, createWalletClient, custom, encodeFunctionData, formatEther, http, type Address, type Hex, type PublicClient } from "viem";
-import { buildRequest, isUserReject, maxCost, pickFees, walletErr, type TxIn } from "./core/tx";
+import { buildRequest, isUserReject, maxCost, pickFees, walletErr, type Fees, type TxIn } from "./core/tx";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { hskMainnet, hskTestnet, MAINNET, TESTNET, type Deployment } from "./core/chains";
 
@@ -26,10 +26,10 @@ export function hasInjected() { return typeof window !== "undefined" && !!window
 
 export async function connect(target: Deployment): Promise<Address> {
   if (!window.ethereum) throw new Error("No browser wallet found. Install MetaMask (or any EIP-1193 wallet) and reload.");
-  const [a] = await window.ethereum.request({ method: "eth_requestAccounts" });
-  wallet.address = a;
+  const a = await freshFrom();
   await switchTo(target);
-  window.ethereum.on?.("accountsChanged", (acc: string[]) => { wallet.address = acc[0] as Address; emit(); });
+  await ensureChainPermission(target);
+  window.ethereum.on?.("accountsChanged", (acc: string[]) => { wallet.address = acc[0]?.toLowerCase() as Address | undefined; emit(); });
   window.ethereum.on?.("chainChanged", (c: string) => { wallet.chainId = Number(c); emit(); });
   emit();
   return a;
@@ -73,22 +73,66 @@ export function sessionWallet(d: Deployment) {
 export const myVaultKey = (chainId: number) => `kestrel.vault.${chainId}`;
 export { TESTNET, MAINNET };
 
+/** Ask the wallet for the account right now (never a cached one), lowercased. */
+export async function freshFrom(): Promise<Address> {
+  const accs: unknown = await window.ethereum.request({ method: "eth_requestAccounts" });
+  const a = Array.isArray(accs) && typeof accs[0] === "string" ? accs[0].toLowerCase() : "";
+  if (!/^0x[0-9a-f]{40}$/.test(a)) throw new Error("Your wallet didn't return an account. Open MetaMask, unlock it, then tap Connect wallet again.");
+  wallet.address = a as Address;
+  return a as Address;
+}
+
+/** Chains this site is permitted on (MetaMask CAIP-25 permissions), or null if the wallet can't tell us. */
+async function permittedChains(eth: any): Promise<string[] | null> {
+  try {
+    const perms: any[] = await eth.request({ method: "wallet_getPermissions" });
+    if (!Array.isArray(perms)) return null;
+    const pc = perms.find((p) => p?.parentCapability === "endowment:permitted-chains");
+    if (!pc) return perms.some((p) => p?.parentCapability === "eth_accounts") ? [] : null;
+    const v = pc.caveats?.find((c: any) => c?.type === "restrictNetworkSwitching")?.value;
+    return Array.isArray(v) ? v.map((x: string) => String(x).toLowerCase()) : [];
+  } catch { return null; }
+}
+
 /**
- * Send one transaction through the injected wallet (MetaMask mobile safe): checks the wallet is on the right chain,
- * uses the wallet's *current* account, estimates gas against the public RPC (never through MetaMask's RPC), sets
- * explicit EIP-1559 fees (legacy gasPrice fallback), checks balance, and sends a minimal hex-only request.
- * Throws with the real reason instead of MetaMask's generic -32603.
+ * MetaMask mobile checks `from` against the accounts permitted *for the tx's chain*. If the site is sitting on
+ * HashKey Chain (chain picked in MetaMask, so wallet_switchEthereumChain is a no-op) but HashKey was never added to
+ * this site's permitted networks, that list is empty and every send fails with
+ * "Invalid parameters: must provide an Ethereum address." Grant the chain explicitly.
+ */
+export async function ensureChainPermission(d: Deployment, force = false): Promise<void> {
+  const eth = window.ethereum;
+  const want = "0x" + d.chain.id.toString(16);
+  const has = async () => { const p = await permittedChains(eth); return p === null ? !force : p.includes(want); };
+  if (await has()) return;
+  try {
+    await eth.request({ method: "wallet_requestPermissions", params: [{ eth_accounts: {}, "endowment:permitted-chains": { caveats: [{ type: "restrictNetworkSwitching", value: [want] }] } }] });
+  } catch (e) { if (isUserReject(e)) throw new Error("You declined adding HashKey Chain to this site's networks in MetaMask. It's needed to send."); }
+  if (await has() && !force) return;
+  // Fallback: hop off the chain and back so MetaMask runs its "allow this network" approval.
+  const away = d.chain.id === 1 ? "0x89" : "0x1";
+  try { await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: away }] }); } catch { /* */ }
+  await switchTo(d);
+  const cur = String(await eth.request({ method: "eth_chainId" })).toLowerCase();
+  if (cur !== want) throw new Error(`MetaMask is on chain ${parseInt(cur, 16)}, not ${d.chain.id}. Switch to ${d.chain.name} in MetaMask and try again.`);
+}
+
+const isAddrErr = (e: any) => /must provide (a permitted )?an? Ethereum address|not (been )?authorized|unauthorized/i.test(walletErr(e));
+
+/**
+ * Send one transaction through the injected wallet (MetaMask mobile safe): right chain, chain permitted for this
+ * site, `from` fetched fresh via eth_requestAccounts (lowercased), gas estimated against the public RPC (never via
+ * MetaMask's RPC), explicit EIP-1559 fees (legacy fallback), balance check, minimal hex-only request.
+ * Throws with the real reason instead of MetaMask's generic errors.
  */
 export async function sendViaWallet(d: Deployment, pub: PublicClient, tx: Omit<TxIn, "gas"> & { gas?: bigint; buffer?: boolean }): Promise<Hex> {
   if (!window.ethereum) throw new Error("No browser wallet found.");
   const eth = window.ethereum;
   const want = "0x" + d.chain.id.toString(16);
+  let from = await freshFrom();
   const cur = String(await eth.request({ method: "eth_chainId" })).toLowerCase();
   if (cur !== want) await switchTo(d);
-  const accs: string[] = await eth.request({ method: "eth_accounts" }).catch(() => []);
-  const from = (accs?.[0] ?? wallet.address) as Address;
-  if (!from) throw new Error("Wallet not connected. Tap Connect wallet first.");
-  wallet.address = from;
+  await ensureChainPermission(d);
 
   let gas = tx.gas;
   if (gas === undefined) {
@@ -100,26 +144,26 @@ export async function sendViaWallet(d: Deployment, pub: PublicClient, tx: Omit<T
     pub.getBlock().catch(() => null), pub.getGasPrice(), pub.estimateMaxPriorityFeePerGas().catch(() => null), pub.getBalance({ address: from }),
   ]);
   const fees = pickFees(block?.baseFeePerGas, gp, tip);
+  const legacy: Fees = { kind: "legacy", gasPrice: (gp * 11n) / 10n };
   const full: TxIn = { to: tx.to, data: tx.data, value: tx.value, gas };
   const need = maxCost(full, fees);
   if (bal < need) throw new Error(`Not enough HSK: this needs up to ${Number(formatEther(need)).toFixed(4)} HSK (gas + value), wallet has ${Number(formatEther(bal)).toFixed(4)}.`);
 
-  const send = (f: typeof fees) => eth.request({ method: "eth_sendTransaction", params: [buildRequest(from, full, f)] }) as Promise<Hex>;
-  try {
-    return await send(fees);
-  } catch (e1: any) {
-    if (isUserReject(e1)) throw new Error("You rejected the transaction in your wallet.");
-    // Some MetaMask mobile builds choke on 1559 fields for custom chains: retry once as a legacy tx.
-    // Safe: a -32603 here means MetaMask never created the transaction.
-    if (fees.kind === "1559") {
-      try { return await send({ kind: "legacy", gasPrice: (gp * 11n) / 10n }); }
-      catch (e2: any) {
-        if (isUserReject(e2)) throw new Error("You rejected the transaction in your wallet.");
-        throw new Error(`${walletErr(e2)}${await rpcHint(eth)} [first try: ${walletErr(e1)}]`);
-      }
+  // A rejected-by-validation send never creates a transaction, so retrying is safe.
+  const errs: string[] = [];
+  let f: Fees = fees, permFixed = false;
+  for (let i = 0; i < 4; i++) {
+    try {
+      return (await eth.request({ method: "eth_sendTransaction", params: [buildRequest(from, full, f)] })) as Hex;
+    } catch (e: any) {
+      if (isUserReject(e)) throw new Error("You rejected the transaction in your wallet.");
+      errs.push(walletErr(e));
+      if (isAddrErr(e) && !permFixed) { permFixed = true; await ensureChainPermission(d, true); from = await freshFrom(); continue; }
+      if (f.kind === "1559") { f = legacy; continue; } // some builds choke on 1559 fields for custom chains
+      break;
     }
-    throw new Error(`${walletErr(e1)}${await rpcHint(eth)}`);
   }
+  throw new Error(`${errs[errs.length - 1]}${await rpcHint(eth)}${errs.length > 1 ? ` [earlier: ${errs.slice(0, -1).join(" | ")}]` : ""}`);
 }
 
 /** If MetaMask's own RPC for this network is broken, every send fails with -32603. Say so. */
