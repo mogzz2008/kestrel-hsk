@@ -116,6 +116,12 @@ export function renderTerminal(root: HTMLElement, q: URLSearchParams) {
   const chips = ["How are we doing?", "Why did you trade?", "Be more conservative", "Set stop loss to 3%", "Max trade 10%", "Trade every 30 seconds", "Show limits", "Pause"];
   $("#chips", root).innerHTML = chips.map((c) => `<span class="chip">${c}</span>`).join("");
   $("#chips", root).addEventListener("click", (e) => { const t = (e.target as HTMLElement).closest(".chip"); if (t) ask(t.textContent!); });
+  {
+    // Hide the hint as soon as the box is focused so it never sits behind typed text (some renderers repaint it late).
+    const ci = $("#chatin", root) as HTMLInputElement; const hint = ci.placeholder;
+    ci.addEventListener("focus", () => { ci.placeholder = ""; });
+    ci.addEventListener("blur", () => { if (!ci.value) ci.placeholder = hint; });
+  }
   $("#chatform", root).addEventListener("submit", (e) => { e.preventDefault(); const i = $("#chatin", root) as HTMLInputElement; if (i.value.trim()) ask(i.value.trim()); i.value = ""; });
 
   function answer(kind: string): string {

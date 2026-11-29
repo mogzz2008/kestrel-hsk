@@ -1,5 +1,5 @@
 :root {
-  --bg: #070b16; --panel: rgba(17, 24, 43, 0.72); --panel2: rgba(24, 33, 58, 0.8); --line: rgba(148, 163, 214, 0.14);
+  --bg: #070b16; --panel: rgba(17, 24, 43, 0.94); --panel2: rgba(24, 33, 58, 0.96); --line: rgba(148, 163, 214, 0.14);
   --text: #e8ecf8; --muted: #8b95b5; --dim: #5d6787;
   --accent: #ff7a1a; --accent2: #ffb347; --teal: #2ee6c5; --red: #ff4d6d; --blue: #5b8cff; --violet: #a78bfa;
   --mono: "JetBrains Mono", ui-monospace, monospace; --sans: Inter, system-ui, sans-serif;
@@ -17,7 +17,7 @@ a { color: var(--accent2); text-decoration: none; } a:hover { text-decoration: u
 
 /* ---------- nav ---------- */
 .nav { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 22px; padding: 12px 26px;
-  background: rgba(7,11,22,.72); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  background: #070b16; backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -.02em; color: var(--text); }
 .brand svg { width: 30px; height: 30px; filter: drop-shadow(0 0 12px rgba(255,122,26,.5)); }
 .brand small { font-weight: 500; color: var(--muted); font-size: 12px; margin-left: 4px; }
