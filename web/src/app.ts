@@ -110,7 +110,7 @@ export async function ensureChainPermission(d: Deployment, force = false): Promi
   } catch (e) { if (isUserReject(e)) throw new Error("You declined adding HashKey Chain to this site's networks in MetaMask. It's needed to send."); }
   if (await has() && !force) return;
   // Fallback: hop off the chain and back so MetaMask runs its "allow this network" approval.
-  const away = d.chain.id === 1 ? "0x89" : "0x1";
+  const away = "0x1";
   try { await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: away }] }); } catch { /* */ }
   await switchTo(d);
   const cur = String(await eth.request({ method: "eth_chainId" })).toLowerCase();
