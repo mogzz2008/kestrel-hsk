@@ -1,0 +1,17 @@
+name: Contracts
+on: [push, pull_request]
+jobs:
+  forge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: forge test -vv
+        working-directory: contracts
+      - name: Fork tests against live HSKSwap (testnet + mainnet)
+        run: forge test --mc Fork -vv
+        working-directory: contracts
+        env:
+          HSK_TESTNET_RPC: https://testnet.hsk.xyz
+          HSK_MAINNET_RPC: https://mainnet.hsk.xyz

@@ -1,0 +1,13 @@
+{
+  "name": "kestrel",
+  "private": true,
+  "type": "module",
+  "workspaces": ["web"],
+  "scripts": {
+    "agent": "tsx agent/run.ts",
+    "agent:watch": "tsx agent/run.ts --watch",
+    "web": "npm -w web run dev",
+    "build": "npm -w web run build",
+    "test": "npm -w web run test && cd contracts && forge test"
+  }
+}
