@@ -1,6 +1,7 @@
 import { type Address, encodeDeployData, formatEther } from "viem";
 import { $, esc, toast } from "../ui/dom";
-import { connect, deploymentFor, injectedWallet, pubFor, wallet } from "../app";
+import { connect, deploymentFor, pubFor, sendViaWallet, wallet } from "../app";
+import { walletErr } from "../core/tx";
 import { explorerAddr, explorerTx } from "../core/chains";
 import { factoryAbi, factoryBytecode } from "../core/generated";
 
@@ -25,7 +26,7 @@ export function renderDeploy(root: HTMLElement, q: URLSearchParams) {
       <div class="step" id="d2"><div class="n">2</div><div class="card"><h4>Deploy KestrelFactory</h4>
         <div class="code">router     ${d.router}\ndexFactory ${d.dexFactory}\nUSDT       ${d.base.address} (${d.base.decimals} dp)\nWHSK       ${d.asset.address}\nrefFee     ${d.refFee} (${d.refFee / 10000}% pool)</div>
         <p style="margin-top:10px">Bytecode is compiled from <code>contracts/src</code> (solc 0.8.26, optimizer 200, via-IR, cancun) and bundled into this page.</p>
-        <button class="btn" id="b-d">Deploy factory</button> <span id="dinfo"></span></div></div>
+        <button class="btn" id="b-d">Deploy factory</button> <span id="dinfo"></span><div class="err" id="derr" style="margin-top:8px;color:var(--down,#e5484d);font-size:13px;word-break:break-word"></div></div></div>
       <div class="step" id="d3"><div class="n">3</div><div class="card"><h4>Create your vault</h4>
         <p>Opens Launch on this network. Your wallet becomes the owner; this browser's session key becomes the agent.</p>
         <a class="btn" href="#/launch?chain=${chainId}">Create my vault →</a>
@@ -43,7 +44,7 @@ export function renderDeploy(root: HTMLElement, q: URLSearchParams) {
 
   const run = (btn: HTMLButtonElement, f: () => Promise<void>) => async () => {
     btn.disabled = true;
-    try { await f(); } catch (e: any) { toast(`⚠️ ${esc(e?.shortMessage ?? e?.message ?? String(e))}`, 7000); } finally { btn.disabled = false; }
+    try { await f(); } catch (e: any) { const m = walletErr(e); toast(`⚠️ ${esc(m)}`, 15000); const el = btn.parentElement?.querySelector(".err") as HTMLElement | null; if (el) el.textContent = m; } finally { btn.disabled = false; }
   };
 
   ($("#b-c", root) as HTMLButtonElement).onclick = run($("#b-c", root) as HTMLButtonElement, async () => {
@@ -62,9 +63,12 @@ export function renderDeploy(root: HTMLElement, q: URLSearchParams) {
 
   ($("#b-d", root) as HTMLButtonElement).onclick = run($("#b-d", root) as HTMLButtonElement, async () => {
     if (!wallet.address) await connect(d);
-    let gas: bigint | undefined;
-    try { gas = ((await pub.estimateGas({ account: wallet.address!, data: encodeDeployData({ abi: factoryAbi, bytecode: factoryBytecode, args: [market] } as any) })) * 12n) / 10n; } catch { gas = undefined; }
-    const h = await injectedWallet(d).deployContract({ abi: factoryAbi, bytecode: factoryBytecode, args: [market], gas } as any);
+    const el = $("#derr", root); el.textContent = "";
+    // Contract creation: no `to` key, hex data, hex gas (estimate +20%), explicit fees. See core/tx.ts.
+    let gas: bigint;
+    try { gas = (await pub.estimateGas({ account: wallet.address!, data })) * 12n / 10n; }
+    catch (e) { throw new Error(`Deploy simulation failed, nothing sent: ${walletErr(e)}`); }
+    const h = await sendViaWallet(d, pub, { data, gas });
     $("#dinfo", root).innerHTML = `deploying… <a href="${explorerTx(d, h)}" target="_blank">tx ↗</a>`;
     const rc = await pub.waitForTransactionReceipt({ hash: h });
     if (rc.status !== "success" || !rc.contractAddress) throw new Error("Deploy reverted on-chain. Check you have enough HSK for gas and try again.");

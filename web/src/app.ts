@@ -1,4 +1,5 @@
-import { createPublicClient, createWalletClient, custom, http, type Address, type Hex, type PublicClient } from "viem";
+import { createPublicClient, createWalletClient, custom, encodeFunctionData, formatEther, http, type Address, type Hex, type PublicClient } from "viem";
+import { buildRequest, isUserReject, maxCost, pickFees, walletErr, type TxIn } from "./core/tx";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { hskMainnet, hskTestnet, MAINNET, TESTNET, type Deployment } from "./core/chains";
 
@@ -72,13 +73,66 @@ export function sessionWallet(d: Deployment) {
 export const myVaultKey = (chainId: number) => `kestrel.vault.${chainId}`;
 export { TESTNET, MAINNET };
 
-/** Write through the browser wallet with a 30% gas buffer (estimates on HSK Chain can land a few % short
+/**
+ * Send one transaction through the injected wallet (MetaMask mobile safe): checks the wallet is on the right chain,
+ * uses the wallet's *current* account, estimates gas against the public RPC (never through MetaMask's RPC), sets
+ * explicit EIP-1559 fees (legacy gasPrice fallback), checks balance, and sends a minimal hex-only request.
+ * Throws with the real reason instead of MetaMask's generic -32603.
+ */
+export async function sendViaWallet(d: Deployment, pub: PublicClient, tx: Omit<TxIn, "gas"> & { gas?: bigint; buffer?: boolean }): Promise<Hex> {
+  if (!window.ethereum) throw new Error("No browser wallet found.");
+  const eth = window.ethereum;
+  const want = "0x" + d.chain.id.toString(16);
+  const cur = String(await eth.request({ method: "eth_chainId" })).toLowerCase();
+  if (cur !== want) await switchTo(d);
+  const accs: string[] = await eth.request({ method: "eth_accounts" }).catch(() => []);
+  const from = (accs?.[0] ?? wallet.address) as Address;
+  if (!from) throw new Error("Wallet not connected. Tap Connect wallet first.");
+  wallet.address = from;
+
+  let gas = tx.gas;
+  if (gas === undefined) {
+    try { gas = await pub.estimateGas({ account: from, to: tx.to, data: tx.data, value: tx.value }); }
+    catch (e) { throw new Error(`This transaction would fail on-chain, so it was not sent: ${walletErr(e)}`); }
+    if (tx.buffer !== false) gas = (gas * 13n) / 10n + 30_000n;
+  }
+  const [block, gp, tip, bal] = await Promise.all([
+    pub.getBlock().catch(() => null), pub.getGasPrice(), pub.estimateMaxPriorityFeePerGas().catch(() => null), pub.getBalance({ address: from }),
+  ]);
+  const fees = pickFees(block?.baseFeePerGas, gp, tip);
+  const full: TxIn = { to: tx.to, data: tx.data, value: tx.value, gas };
+  const need = maxCost(full, fees);
+  if (bal < need) throw new Error(`Not enough HSK: this needs up to ${Number(formatEther(need)).toFixed(4)} HSK (gas + value), wallet has ${Number(formatEther(bal)).toFixed(4)}.`);
+
+  const send = (f: typeof fees) => eth.request({ method: "eth_sendTransaction", params: [buildRequest(from, full, f)] }) as Promise<Hex>;
+  try {
+    return await send(fees);
+  } catch (e1: any) {
+    if (isUserReject(e1)) throw new Error("You rejected the transaction in your wallet.");
+    // Some MetaMask mobile builds choke on 1559 fields for custom chains: retry once as a legacy tx.
+    // Safe: a -32603 here means MetaMask never created the transaction.
+    if (fees.kind === "1559") {
+      try { return await send({ kind: "legacy", gasPrice: (gp * 11n) / 10n }); }
+      catch (e2: any) {
+        if (isUserReject(e2)) throw new Error("You rejected the transaction in your wallet.");
+        throw new Error(`${walletErr(e2)}${await rpcHint(eth)} [first try: ${walletErr(e1)}]`);
+      }
+    }
+    throw new Error(`${walletErr(e1)}${await rpcHint(eth)}`);
+  }
+}
+
+/** If MetaMask's own RPC for this network is broken, every send fails with -32603. Say so. */
+async function rpcHint(eth: any): Promise<string> {
+  try { await eth.request({ method: "eth_blockNumber" }); return ""; }
+  catch (e) { return ` — your wallet's RPC for this network is failing (${walletErr(e)}). In MetaMask, edit the HashKey Chain network and set RPC URL to https://mainnet.hsk.xyz.`; }
+}
+
+/** Contract write through the browser wallet with a 30% gas buffer (estimates on HSK Chain can land a few % short
  *  when a TWAP observation is written between estimate and inclusion), and fail loudly on a revert. */
 export async function writeBuffered(d: Deployment, pub: PublicClient, params: any): Promise<Hex> {
-  const account = wallet.address!;
-  let gas: bigint | undefined;
-  try { gas = ((await pub.estimateContractGas({ ...params, account })) * 13n) / 10n + 30_000n; } catch { gas = undefined; }
-  return injectedWallet(d).writeContract({ ...params, gas } as any);
+  const data = encodeFunctionData({ abi: params.abi, functionName: params.functionName, args: params.args ?? [] } as any);
+  return sendViaWallet(d, pub, { to: params.address, data, value: params.value });
 }
 export async function confirmTx(pub: PublicClient, hash: Hex) {
   const rc = await pub.waitForTransactionReceipt({ hash });

@@ -1,9 +1,10 @@
 import { type Address, decodeEventLog, formatEther, parseEther, maxUint256, parseUnits } from "viem";
 import { $, esc, short, toast } from "../ui/dom";
-import { confirmTx, connect, deploymentFor, injectedWallet, myVaultKey, pubFor, sessionAccount, wallet, writeBuffered } from "../app";
+import { confirmTx, connect, deploymentFor, myVaultKey, pubFor, sessionAccount, wallet, writeBuffered } from "../app";
 import { explorerAddr, explorerTx } from "../core/chains";
 import { factoryAbi, vaultAbi } from "../core/generated";
 import { erc20Abi } from "../core/abis";
+import { walletErr } from "../core/tx";
 
 interface Field { k: string; label: string; min: number; max: number; step: number; val: number; unit: string; bps?: boolean }
 
@@ -76,7 +77,7 @@ export function renderLaunch(root: HTMLElement, q: URLSearchParams) {
     btn.disabled = true;
     const label = btn.innerHTML;
     btn.classList.add("busy"); btn.innerHTML = `<span class="spin"></span>Confirming on ${d.chain.name}…`;
-    try { await f(); } catch (e: any) { toast(`⚠️ ${esc(e?.shortMessage ?? e?.message ?? String(e))}`, 7000); } finally { btn.disabled = false; btn.classList.remove("busy"); btn.innerHTML = label; mark(); }
+    try { await f(); } catch (e: any) { toast(`⚠️ ${esc(walletErr(e))}`, 15000); } finally { btn.disabled = false; btn.classList.remove("busy"); btn.innerHTML = label; mark(); }
   };
 
   async function refreshOwner() {
@@ -102,7 +103,6 @@ export function renderLaunch(root: HTMLElement, q: URLSearchParams) {
           <button class="btn sm danger" id="o-wd">Withdraw everything</button>
           <button class="btn sm ghost" id="o-forget">Forget vault in this browser</button>
         </div>`;
-      const w = () => injectedWallet(d);
       const send = async (functionName: string, args: any[] = [], value?: bigint) => {
         const h = await writeBuffered(d, pub as any, { address: vault!, abi: vaultAbi, functionName, args, value });
         toast(`sent · <a href="${explorerTx(d, h)}" target="_blank">tx ↗</a>`);
@@ -161,9 +161,8 @@ export function renderLaunch(root: HTMLElement, q: URLSearchParams) {
   ($("#b-depu", root) as HTMLButtonElement).onclick = run($("#b-depu", root) as HTMLButtonElement, async () => {
     need(); if (!vault) throw new Error("Create the vault first (step 3).");
     const amt = parseUnits(($("#amtu", root) as HTMLInputElement).value || "0", d.base.decimals);
-    const w = injectedWallet(d);
     const allowance = (await pub.readContract({ address: d.base.address, abi: erc20Abi, functionName: "allowance", args: [wallet.address!, vault] })) as bigint;
-    if (allowance < amt) { const a = await w.writeContract({ address: d.base.address, abi: erc20Abi, functionName: "approve", args: [vault, maxUint256] } as any); await pub.waitForTransactionReceipt({ hash: a }); }
+    if (allowance < amt) { const a = await writeBuffered(d, pub as any, { address: d.base.address, abi: erc20Abi, functionName: "approve", args: [vault, maxUint256] }); await confirmTx(pub as any, a); }
     const h = await writeBuffered(d, pub as any, { address: vault, abi: vaultAbi, functionName: "deposit", args: [d.base.address, amt] });
     await confirmTx(pub as any, h);
     $("#d-info", root).textContent = "✓ USDT deposited";
