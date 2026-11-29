@@ -37,7 +37,7 @@ If the server is compromised, the strategy has a bug, or an LLM gets prompt-inje
 
 | Track 1 asks for | Kestrel |
 |---|---|
-| AI agent for automated trading on HSKSwap | Real HSKSwap `SwapRouter02` trades from the vault, on testnet now; mainnet factory deploys from the browser |
+| AI agent for automated trading on HSKSwap | Real HSKSwap `SwapRouter02` trades from the vault on testnet and on **mainnet** (factory, vault and first trade below) |
 | Monitor markets, analyze on-chain data, identify signals | Fee tiers + QuoterV2 loop search + pool TWAP + CEX reference, every decision logged with pass/fail per rule |
 | Execute orders autonomously | Headless runner or in-browser session-key agent; no human click per trade |
 | Spot arbitrage and spread opportunities in real time | Atomic cross-fee-tier arbitrage; DEX-vs-reference spread engine |
@@ -67,6 +67,16 @@ The organizers ask selected teams to deploy on mainnet; the web app's **[Deploy 
 Measured gas: factory ≈ 3.85M, vault ≈ 2.95M. At HSK Chain's ~500 gwei that is about **1.9 + 1.5 HSK**.
 
 <!-- MAINNET_ADDRESSES -->
+**Live on HSK Chain mainnet (deployed 2026-11-29 from the owner's MetaMask on a phone):**
+
+| What | Address / tx |
+|---|---|
+| KestrelFactory (CREATE2, salt `keccak256("kestrel.factory.v1")`) | [`0x0e5c3b45E5B230f26C7096109FCC925773e1035e`](https://hashkey.blockscout.com/address/0x0e5c3b45E5B230f26C7096109FCC925773e1035e) · deploy tx [`0xd15719a6…`](https://hashkey.blockscout.com/tx/0xd15719a6474b6c356c331115237c9283bdead95e46c2fb4a12ec38335adb5ff3) (block 30793812) |
+| Vault | [`0xee98e0e77C9B43df65261a8F4809cdAbD478cF40`](https://hashkey.blockscout.com/address/0xee98e0e77C9B43df65261a8F4809cdAbD478cF40) · createVault tx [`0xc25c4b5b…`](https://hashkey.blockscout.com/tx/0xc25c4b5b46c557fedbc9dd53f85b10b22c2388de4b6030a6f323a72f7ec9f444) |
+| Deposit (20 HSK, wrapped to WHSK) | [`0xcfb71b25…`](https://hashkey.blockscout.com/tx/0xcfb71b25b5b27f7ff942069052b556d9c60b2c5cd69543404093753c1d7797b1) |
+| First autonomous mainnet trade (agent session key `0xA33a3B…`, rebalance SELL 2.91 HSK on the 0.3% WHSK/USDT pool) | [`0x80475a1e…`](https://hashkey.blockscout.com/tx/0x80475a1e18bda9327316c69a01fbfcff7fc218f15c36ac5aaeeb84e6f7a92601) |
+
+Watch it live: [Terminal on mainnet](https://mogzz2008.github.io/kestrel-hsk/#/terminal?chain=177&vault=0xee98e0e77C9B43df65261a8F4809cdAbD478cF40).
 
 ## How it works
 

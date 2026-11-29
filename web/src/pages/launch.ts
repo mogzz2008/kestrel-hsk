@@ -24,6 +24,9 @@ export function renderLaunch(root: HTMLElement, q: URLSearchParams) {
   const d = deploymentFor(chainId);
   const pub = pubFor(d);
   const session = sessionAccount(chainId);
+  // ?agent=0x… hands the agent role to a headless agent key (e.g. the always-on server agent) instead of this browser's key.
+  const extAgent = /^0x[0-9a-fA-F]{40}$/.test(q.get("agent") ?? "") ? (q.get("agent") as Address) : null;
+  const agentAddr = (extAgent ?? session.address) as Address;
   let vault = localStorage.getItem(myVaultKey(chainId)) as Address | null;
 
   root.innerHTML = `
@@ -89,16 +92,16 @@ export function renderLaunch(root: HTMLElement, q: URLSearchParams) {
     if (vault) {
       const s: any = await pub.readContract({ address: vault, abi: vaultAbi, functionName: "snapshot" });
       $("#c-info", root).innerHTML = `✓ vault <a href="${explorerAddr(d, vault)}" target="_blank" class="num">${short(vault)}</a>`;
-      const agentOk = s.agent.toLowerCase() === session.address.toLowerCase();
+      const agentOk = s.agent.toLowerCase() === agentAddr.toLowerCase();
       $("#m-body", root).innerHTML = `
         <div style="line-height:1.9">Vault <span class="num">${vault}</span><br/>NAV <b class="num">${(Number(s.nav) / 10 ** d.base.decimals).toFixed(4)}</b> USDT ·
         ${(Number(s.assetBalance) / 1e18).toFixed(5)} WHSK · ${(Number(s.baseBalance) / 10 ** d.base.decimals).toFixed(4)} USDT ·
         ${s.tripped ? '<span class="tag stop">TRIPPED</span>' : s.paused ? '<span class="tag sell">PAUSED</span>' : '<span class="tag buy">ARMED</span>'}
-        ${agentOk ? "" : `<br/><span class="tag sell">agent is ${short(s.agent)}, not this browser's key</span>`}</div>
+        ${agentOk ? "" : `<br/><span class="tag sell">agent is ${short(s.agent)}, not ${extAgent ? short(extAgent) : "this browser's key"}</span>`}</div>
         ${list.length > 1 ? `<div style="margin-top:8px">Your vaults: ${list.map((a) => `<a href="#" class="chip" data-v="${a}" style="${a === vault ? "border-color:var(--accent)" : ""}">${short(a)}</a>`).join(" ")}</div>` : ""}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
           <button class="btn sm ghost" id="o-pause">${s.paused ? "Unpause" : "Pause (kill switch)"}</button>
-          <button class="btn sm ghost" id="o-agent">Make this browser the agent (+gas)</button>
+          <button class="btn sm ${extAgent ? "" : "ghost"}" id="o-agent">${extAgent ? `Make ${short(extAgent)} the agent (+gas)` : "Make this browser the agent (+gas)"}</button>
           <button class="btn sm ghost" id="o-rearm">Re-arm breaker</button>
           <button class="btn sm danger" id="o-wd">Withdraw everything</button>
           <button class="btn sm ghost" id="o-forget">Forget vault in this browser</button>
@@ -111,7 +114,7 @@ export function renderLaunch(root: HTMLElement, q: URLSearchParams) {
       };
       const b = (id: string) => $(id, root) as HTMLButtonElement;
       b("#o-pause").onclick = run(b("#o-pause"), () => send(s.paused ? "unpause" : "pause"));
-      b("#o-agent").onclick = run(b("#o-agent"), () => send("setAgent", [session.address, BigInt(Math.floor(Date.now() / 1000) + 14 * 86400)], parseEther(chainId === 177 ? "1" : "0.005")));
+      b("#o-agent").onclick = run(b("#o-agent"), () => send("setAgent", [agentAddr, BigInt(Math.floor(Date.now() / 1000) + 14 * 86400)], parseEther(chainId === 177 ? "1" : "0.005")));
       b("#o-rearm").onclick = run(b("#o-rearm"), () => send("rearm"));
       b("#o-wd").onclick = run(b("#o-wd"), async () => {
         if (s.assetBalance > 0n) await send("withdraw", [d.asset.address, s.assetBalance, wallet.address]);

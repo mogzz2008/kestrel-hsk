@@ -57,9 +57,10 @@ export const MAINNET: Deployment = {
   asset: { address: "0xB210D2120d57b758EE163cFfb43e73728c471Cf1", symbol: "WHSK", decimals: 18 },
   refFee: 3000,
   fees: [3000],
-  // filled in after Mohammad signs the mainnet deploy from the Deploy page
-  kestrelFactory: undefined,
-  demoVault: undefined,
+  // Deployed 2026-11-29 from 0xAC4D…37b8 via the CREATE2 deployer (tx 0xd15719a6…ff3, block 30793812)
+  kestrelFactory: "0x0e5c3b45E5B230f26C7096109FCC925773e1035e",
+  demoVault: "0xee98e0e77C9B43df65261a8F4809cdAbD478cF40",
+  fromBlock: 30793812n,
 };
 
 export const explorerTx = (d: Deployment, h: string) => `${d.chain.blockExplorers.default.url}/tx/${h}`;
