@@ -19,7 +19,11 @@ abstract contract ForkBase is Test {
     function _boot(string memory rpcVar, Market memory m, uint24[] memory fees) internal {
         string memory rpc = vm.envOr(rpcVar, string(""));
         if (bytes(rpc).length == 0) return;
-        vm.createSelectFork(rpc);
+        // <RPC var>_BLOCK pins the fork (CI pins testnet to a block where its two fee tiers are still mispriced;
+        // anyone arbitraging them on the live testnet would otherwise make the arb test depend on the day)
+        uint256 pin = vm.envOr(string.concat(rpcVar, "_BLOCK"), uint256(0));
+        if (pin > 0) vm.createSelectFork(rpc, pin);
+        else vm.createSelectFork(rpc);
         live = true;
         factory = new KestrelFactory(m);
         Mandate memory dm = factory.defaultMandate();

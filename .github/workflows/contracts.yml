@@ -14,4 +14,6 @@ jobs:
         working-directory: contracts
         env:
           HSK_TESTNET_RPC: https://testnet.hsk.xyz
+          # testnet fee tiers were mispriced here (Nov 29); live testnet arbs can close the gap on any given day
+          HSK_TESTNET_RPC_BLOCK: "36385272"
           HSK_MAINNET_RPC: https://mainnet.hsk.xyz
