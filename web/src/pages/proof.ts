@@ -16,10 +16,10 @@ export function renderProof(root: HTMLElement, q: URLSearchParams) {
       plus a human-readable memo. Arbitrage events show the USDT the vault ended with versus what it started with.</p>
       <p style="font-size:13px">${chainId === 177 ? '<span class="tag buy">HSK MAINNET</span>' : '<span class="tag info">HSK TESTNET</span>'}
         Factory <a class="num" target="_blank" href="${explorerAddr(d, d.kestrelFactory!)}">${short(d.kestrelFactory!)}</a>${chainId === 177 ? ' · <a target="_blank" href="https://repo.sourcify.dev/177/0x0e5c3b45E5B230f26C7096109FCC925773e1035e">Sourcify exact match</a>' : ""}
-        · ${chainId === 177 ? '<a href="#/proof?chain=133">testnet history (arbitrage) →</a>' : '<a href="#/proof?chain=177">← mainnet</a>'}</p>
+        ${chainId === 177 ? "" : '· <a href="#/proof?chain=177">← mainnet</a>'}</p>
     </div></section>
     <div class="kpis kpis4" id="pk"></div>
-    <div class="card"><h3>All vault events<span class="r" id="pcount">loading…</span></h3><div class="tape" style="max-height:none" id="plist"></div></div>`;
+    <div class="card"><h3>All vault events<span class="r" id="pcount">loading…</span></h3><div class="tape" style="max-height:none" id="plist"></div></div>${chainId === 177 ? '<p class="note" style="margin-top:10px">Earlier arbitrage runs on chain 133: <a href="#/proof?chain=133">open that history →</a></p>' : ""}`;
 
   const load = () => (async () => {
     $("#pcount", root).textContent = "loading…";

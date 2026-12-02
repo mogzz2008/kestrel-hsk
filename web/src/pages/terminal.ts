@@ -223,13 +223,15 @@ export function renderTerminal(root: HTMLElement, q: URLSearchParams) {
     $("#k-pnl-s", root).textContent = `${sig((pnl / Math.max(1e-9, netDeposits())) * 100, 2)}% on ${fx(netDeposits(), 3)} USDT deposited`;
 
     const ddPct = v.hwm > 0 ? ((v.hwm - v.nav) / v.hwm) * 100 : 0;
+    const dayLossPct = v.dayStartNav && v.dayStartNav > 0 ? Math.max(0, ((v.dayStartNav - v.nav) / v.dayStartNav) * 100) : 0;
     const bar = (label: string, val: string, frac: number) => {
       const f = Math.max(0, Math.min(1, frac));
       return `<div class="bar ${f > 0.85 ? "crit" : f > 0.6 ? "warn" : ""}"><div class="top"><span>${label}</span><b>${val}</b></div><div class="tr"><div class="fl" style="width:${(f * 100).toFixed(1)}%"></div></div></div>`;
     };
     $("#bars", root).innerHTML = [
-      bar("Drawdown vs stop-loss breaker", `${ddPct.toFixed(2)}% / ${v.mandate.stopLossBps / 100}%`, ddPct / (v.mandate.stopLossBps / 100)),
       bar("HSK exposure vs cap", `${((v.assetValue / Math.max(v.nav, 1e-9)) * 100).toFixed(1)}% / ${v.mandate.maxAssetBps / 100}%`, v.assetValue / Math.max(v.nav, 1e-9) / (v.mandate.maxAssetBps / 1e4)),
+      ...(v.mandate.dailyLossBps ? [bar("Daily loss vs limit", `${dayLossPct.toFixed(2)}% / ${v.mandate.dailyLossBps / 100}%`, dayLossPct / (v.mandate.dailyLossBps / 100))] : []),
+      bar("Drawdown vs stop-loss breaker", `${ddPct.toFixed(2)}% / ${v.mandate.stopLossBps / 100}%`, ddPct / (v.mandate.stopLossBps / 100)),
       bar("Trades today", `${v.tradesToday} / ${v.mandate.maxTradesPerDay}`, v.tradesToday / v.mandate.maxTradesPerDay),
       bar("Per-trade cap (agent setting / vault max)", `${agent.state.settings.maxTradePct.toFixed(1)}% / ${v.mandate.maxTradeBps / 100}%`, agent.state.settings.maxTradePct / (v.mandate.maxTradeBps / 100)),
       bar("Max slippage vs TWAP", `${v.mandate.maxSlippageBps / 100}%`, v.mandate.maxSlippageBps / 2000),

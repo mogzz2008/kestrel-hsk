@@ -56,13 +56,14 @@ export interface VaultView {
   assetBal: number;
   assetValue: number;
   hwm: number;
+  dayStartNav?: number; // NAV at the start of the UTC day (daily-loss reference)
   floor: number;
   tradesToday: number;
   lastTradeAt: number; // unix s
   tripped: boolean;
   paused: boolean;
   agentExpiry: number;
-  mandate: { maxTradeBps: number; maxAssetBps: number; cooldown: number; maxTradesPerDay: number; stopLossBps: number; maxSlippageBps: number };
+  mandate: { maxTradeBps: number; maxAssetBps: number; cooldown: number; maxTradesPerDay: number; stopLossBps: number; maxSlippageBps: number; dailyLossBps?: number };
 }
 
 /** APRO pushes HSK/USD on a heartbeat; older than this, the oracle is ignored. Max allowed reference-vs-oracle gap. */

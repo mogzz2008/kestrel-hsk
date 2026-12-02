@@ -75,11 +75,12 @@ export class KestrelAgent {
     return {
       raw: s,
       nav: n(s.nav), baseBal: n(s.baseBalance), assetBal: n(s.assetBalance, a), assetValue: n(s.assetValue),
-      hwm: n(s.highWaterMark), floor: n(s.stopFloor), tradesToday: Number(s.tradesToday), lastTradeAt: Number(s.lastTradeAt),
+      hwm: n(s.highWaterMark), dayStartNav: n(s.dayStartNav), floor: n(s.stopFloor), tradesToday: Number(s.tradesToday), lastTradeAt: Number(s.lastTradeAt),
       tripped: s.tripped, paused: s.paused, agentExpiry: Number(s.agentExpiry),
       mandate: {
         maxTradeBps: Number(s.mandate.maxTradeBps), maxAssetBps: Number(s.mandate.maxAssetBps), cooldown: Number(s.mandate.cooldown),
         maxTradesPerDay: Number(s.mandate.maxTradesPerDay), stopLossBps: Number(s.mandate.stopLossBps), maxSlippageBps: Number(s.mandate.maxSlippageBps),
+        dailyLossBps: Number(s.mandate.dailyLossBps),
       },
     };
   }
