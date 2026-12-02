@@ -269,7 +269,7 @@ export function renderTerminal(root: HTMLElement, q: URLSearchParams) {
     const trades = history.filter((h) => h.kind === "trade" || h.kind === "arb" || h.kind === "stop");
     const arbs = history.filter((h) => h.kind === "arb");
     tween($("#k-arb", root), arbs.reduce((a, h) => a + (h.pnlDelta ?? 0), 0), (x) => "+" + x.toFixed(4));
-    $("#k-arb-s", root).textContent = chainId === 177 && !arbs.length ? "needs a 2nd HSKSwap pool; mainnet has one (see testnet sandbox)" : `${arbs.length} atomic loops, 0 can lose USDT`;
+    $("#k-arb-s", root).textContent = chainId === 177 && !arbs.length ? "mainnet has one HSKSwap pool, so it trades the CEX spread" : `${arbs.length} atomic loops, 0 can lose USDT`;
     tween($("#k-trades", root), trades.length, (x) => String(Math.round(x)));
     const lastT = trades.length ? times.get(trades[trades.length - 1].block) : undefined;
     $("#k-trades-s", root).textContent = lastT ? `last ${ago(lastT)} · each with a decision hash` : "every one carries its decision hash";
