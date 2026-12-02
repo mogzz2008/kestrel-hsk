@@ -29,7 +29,7 @@ export function renderTerminal(root: HTMLElement, q: URLSearchParams) {
       trades spreads with stop-loss and take-profit, and does it all from a vault <b>you</b> own. Position size, slippage, exposure,
       daily loss and a drawdown circuit breaker are enforced <b>on-chain</b>, so neither a bug nor a jailbroken prompt can exceed them.</p>
       <p class="netline">${chainId === 177
-        ? `<span class="tag buy">HSK MAINNET</span> live vault <a class="num" target="_blank" href="${explorerAddr(d, vault)}">${short(vault)}</a> · <a href="#/terminal?chain=133">testnet sandbox (arbitrage demo) →</a>`
+        ? `<span class="tag buy">HSK MAINNET</span> live vault <a class="num" target="_blank" href="${explorerAddr(d, vault)}">${short(vault)}</a> · real funds on HSK Chain (chain 177)`
         : `<span class="tag info">TESTNET SANDBOX</span> <a href="#/terminal?chain=177">← back to the mainnet vault</a>`}</p>
       <div class="cta">
         <a class="btn" href="#/launch">Launch your own agent →</a>
